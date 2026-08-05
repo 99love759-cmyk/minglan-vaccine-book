@@ -62,12 +62,18 @@
     'four-1': ['dtap-1', 'polio-1'], 'four-2': ['dtap-2', 'polio-2'],
     'four-3': ['dtap-3', 'polio-3'], 'four-4': ['dtap-4']
   };
-  // Production builds start empty. Existing devices retain their local cache, and family members load records from Supabase after joining.
-  // Four- and five-component vaccines are alternate routes for the same dose, not extra doses to stack.
+  // Four- and five-component vaccines are alternative courses, not extra courses to stack.
   const COMBINATION_ALTERNATIVES = {
-    'five-1': ['four-1'], 'five-2': ['four-2'], 'five-3': ['four-3'], 'five-4': ['four-4'],
-    'four-1': ['five-1'], 'four-2': ['five-2'], 'four-3': ['five-3'], 'four-4': ['five-4']
+    'five-1': ['four-1', 'four-2', 'four-3', 'four-4'],
+    'five-2': ['four-1', 'four-2', 'four-3', 'four-4'],
+    'five-3': ['four-1', 'four-2', 'four-3', 'four-4'],
+    'five-4': ['four-1', 'four-2', 'four-3', 'four-4'],
+    'four-1': ['five-1', 'five-2', 'five-3', 'five-4'],
+    'four-2': ['five-1', 'five-2', 'five-3', 'five-4'],
+    'four-3': ['five-1', 'five-2', 'five-3', 'five-4'],
+    'four-4': ['five-1', 'five-2', 'five-3', 'five-4']
   };
+  // Production builds start empty. Existing devices retain their local cache, and family members load records from Supabase after joining.
   const INITIAL_RECORDS = [];
 
   const $ = selector => document.querySelector(selector);
@@ -118,6 +124,13 @@
   function byRecommendedAge(a, b) { return a.month - b.month || a.order - b.order; }
   function dateToLocal(date) { return new Date(`${date}T12:00:00`).toLocaleDateString('zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric' }); }
   function isoToday() { return new Date().toISOString().slice(0, 10); }
+  function daysUntilRecommended(vaccine) {
+    if (!state.profile.birthDate) return null;
+    const due = new Date(`${state.profile.birthDate}T12:00:00`);
+    due.setMonth(due.getMonth() + vaccine.month);
+    const today = new Date(); today.setHours(12, 0, 0, 0);
+    return Math.round((due - today) / 86400000);
+  }
   function monthsOld() {
     if (!state.profile.birthDate) return null;
     const birth = new Date(`${state.profile.birthDate}T12:00:00`); const now = new Date();
@@ -172,8 +185,13 @@
     const overdue = age === null ? [] : sorted.filter(vaccine => vaccine.month <= age);
     if (!next) { els.nextCard.className = 'next-card empty'; els.nextCard.innerHTML = '<h3>计划内疫苗已全部记录</h3><p>后续可在这里继续登记流感等年度疫苗。</p>'; return; }
     const shown = overdue[0] || next; const prompt = overdue.length ? `已有 ${overdue.length} 针到期或逾期，建议咨询接种门诊。` : `建议在 ${shown.age} 前后安排接种。`;
+    const days = daysUntilRecommended(shown);
+    const countdown = days === null ? '' : days > 0
+      ? `<span class="countdown-badge"><small>倒计时</small><strong>${days} 天</strong></span>`
+      : days === 0 ? '<span class="countdown-badge today"><small>接种提醒</small><strong>就是今天</strong></span>'
+      : `<span class="countdown-badge overdue"><small>已到期</small><strong>${Math.abs(days)} 天</strong></span>`;
     els.nextCard.className = 'next-card';
-    els.nextCard.innerHTML = `<h3>${shown.name} ${shown.dose}</h3><p>${prompt}</p><span class="next-tag">${CATEGORY_LABEL[shown.category]} · ${shown.age}</span>`;
+    els.nextCard.innerHTML = `<div class="next-card-title"><h3>${shown.name} ${shown.dose}</h3>${countdown}</div><p>${prompt}</p><span class="next-tag">${CATEGORY_LABEL[shown.category]} · ${shown.age}</span>`;
   }
   function renderSchedule() {
     const list = SCHEDULE.filter(vaccine => { const status = vaccineStatus(vaccine); return visibleCategory(vaccine, status) && (filters.status === 'all' || filters.status === status); }).sort(byRecommendedAge);
