@@ -84,6 +84,7 @@
           <button class="filter" data-status="pending">未接种</button>
           <button class="filter" data-status="done">已接种</button>
           <button class="filter" data-status="covered">已覆盖</button>
+          <button class="filter" data-status="skipped">已跳过</button>
         </div>
         <div class="schedule-list" id="scheduleList"></div>
       </section>
@@ -104,6 +105,19 @@
         </div>
         <p class="privacy-note">未配置时资料只在本机；启用云端后，数据会同步至你自己的 Supabase 项目。导出文件请自行妥善保管。</p>
       </form>
+    </dialog>
+
+    <dialog id="doseDialog" class="modal">
+      <div class="modal-card dose-card">
+        <div class="modal-heading"><h2 id="doseDialogTitle">管理接种状态</h2><button class="icon-button close-modal" id="closeDoseDialog" aria-label="关闭" title="关闭">&#215;</button></div>
+        <label>接种日期<input id="doseDate" type="date" /></label>
+        <div class="dose-actions">
+          <button class="primary-button" id="saveDone">保存为已接种</button>
+          <button class="tool-button" id="saveSkipped">标记为跳过</button>
+          <button class="danger-button" id="clearDoseStatus">恢复为未接种</button>
+        </div>
+        <p class="privacy-note">跳过的疫苗不会出现在待接种提醒中；若后续决定接种，可在这里恢复或直接登记为已接种。</p>
+      </div>
     </dialog>
 
     <dialog id="cloudDialog" class="modal">
