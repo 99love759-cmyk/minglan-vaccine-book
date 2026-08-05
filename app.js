@@ -180,7 +180,7 @@
   }
   function statusText(status) { return ({ done: '已接种', covered: '已覆盖', included: '联合方案', skipped: '已跳过', due: '待接种', pending: '未接种' })[status]; }
   function visibleCategory(vaccine, status) {
-    if (filters.category === 'all') return !['covered', 'included'].includes(status);
+    if (filters.category === 'all') return !['done', 'covered', 'included'].includes(status);
     if (filters.category === 'covered') return ['covered', 'included'].includes(status);
     return vaccine.category === filters.category && !['covered', 'included'].includes(status);
   }
@@ -230,7 +230,7 @@
   }
   function openReminderDialog() { renderReminderOptions(); els.reminderDialog.showModal(); }
   function renderSchedule() {
-    const list = SCHEDULE.filter(vaccine => { const status = vaccineStatus(vaccine); const matchesStatus = filters.status === 'all' || filters.status === status || (filters.status === 'covered' && status === 'included'); return visibleCategory(vaccine, status) && matchesStatus; }).sort(byRecommendedAge);
+    const list = SCHEDULE.filter(vaccine => { const status = vaccineStatus(vaccine); const matchesStatus = filters.status === 'all' || filters.status === status || (filters.status === 'due' && ['due', 'pending'].includes(status)) || (filters.status === 'covered' && status === 'included'); return visibleCategory(vaccine, status) && matchesStatus; }).sort(byRecommendedAge);
     els.scheduleList.replaceChildren();
     if (!list.length) { els.scheduleList.innerHTML = '<p class="empty-list">没有符合当前筛选条件的疫苗。</p>'; return; }
     list.forEach(vaccine => {
@@ -239,6 +239,7 @@
       item.classList.add(status); item.dataset.id = vaccine.id; item.querySelector('h3').textContent = vaccine.name;
       const badge = item.querySelector('.kind-badge'); badge.textContent = ['covered', 'included', 'skipped'].includes(status) ? CATEGORY_LABEL[status] : CATEGORY_LABEL[vaccine.category]; badge.classList.add(['covered', 'included', 'skipped'].includes(status) ? status : vaccine.category);
       item.querySelector('.vaccine-meta').textContent = status === 'covered' ? `${vaccine.dose} · 已通过【${coverage.name} ${coverage.dose}】覆盖，无需接种` : status === 'included' ? `${vaccine.dose} · 已纳入【${course.name} ${course.dose.dose}】接种方案` : `${vaccine.dose} · 建议 ${vaccine.age} · ${statusText(status)}`;
+      item.querySelector('.vaccine-purpose').textContent = `预防：${VACCINE_PURPOSES[vaccine.name] || '相关传染病'}`;
       item.querySelector('.vaccine-date').textContent = status === 'included' ? `将在 ${course.name} ${course.dose.dose} 时完成` : status === 'skipped' ? '已跳过，不再提醒' : doneRecordFor(vaccine.id) ? `接种于 ${dateToLocal(record.date)}` : coverage ? `覆盖来源：${coverage.name} ${coverage.dose}` : '';
       const toggle = item.querySelector('.status-toggle'); const more = item.querySelector('.more-button');
       if (['covered', 'included'].includes(status)) { toggle.disabled = true; toggle.setAttribute('aria-label', status === 'covered' ? `已由${coverage.name}覆盖，无需接种` : `已纳入${course.name}方案，无需单独接种`); more.disabled = true; }
