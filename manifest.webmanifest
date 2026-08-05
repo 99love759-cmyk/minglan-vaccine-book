@@ -1,0 +1,13 @@
+{
+  "name": "洺岚的疫苗本",
+  "short_name": "洺岚疫苗本",
+  "description": "洺岚的家庭共享疫苗接种记录",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f8f6",
+  "theme_color": "#f05c74",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
