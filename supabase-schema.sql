@@ -31,7 +31,7 @@ create table if not exists public.vaccination_records (
   vaccine_name text not null,
   dose text not null,
   vaccinated_on date not null,
-  status text not null default 'done' check (status in ('done')),
+  status text not null default 'done' check (status in ('done', 'skipped')),
   notes text not null default '',
   updated_at timestamptz not null default now(),
   unique (family_id, vaccine_id)
