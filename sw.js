@@ -1,4 +1,4 @@
-const CACHE = 'baby-vaccine-v12';
+const CACHE = 'baby-vaccine-v13';
 const ASSETS = ['./', './index.html', './styles.css', './cloud.css', './app.js', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
