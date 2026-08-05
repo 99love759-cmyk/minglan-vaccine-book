@@ -218,9 +218,10 @@
   }
   function renderReminderOptions() {
     const candidates = reminderCandidates(); const age = monthsOld(); const overdue = age === null ? [] : candidates.filter(vaccine => vaccine.month <= age);
-    els.reminderSummary.textContent = overdue.length ? `已有 ${overdue.length} 针到期或逾期` : '选择一针作为首页展示';
+    const listed = overdue.length ? overdue : candidates;
+    els.reminderSummary.textContent = overdue.length ? `以下 ${overdue.length} 针已到期或逾期` : '暂无到期项目，可选择一针作为首页展示';
     els.reminderList.replaceChildren();
-    candidates.forEach(vaccine => {
+    listed.forEach(vaccine => {
       const selected = vaccine.id === state.preferredNextId; const status = vaccineStatus(vaccine);
       const row = document.createElement('article'); row.className = `reminder-option${selected ? ' selected' : ''}`;
       row.innerHTML = `<div><h3>${vaccine.name} ${vaccine.dose}</h3><p>${statusText(status)} · 建议 ${vaccine.age}</p></div><button class="${selected ? 'selected-reminder-button' : 'select-reminder-button'}" type="button" data-reminder-id="${vaccine.id}">${selected ? '正在展示' : '设为展示'}</button>`;
