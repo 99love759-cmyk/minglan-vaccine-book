@@ -63,6 +63,11 @@
     'four-3': ['dtap-3', 'polio-3'], 'four-4': ['dtap-4']
   };
   // Production builds start empty. Existing devices retain their local cache, and family members load records from Supabase after joining.
+  // Four- and five-component vaccines are alternate routes for the same dose, not extra doses to stack.
+  const COMBINATION_ALTERNATIVES = {
+    'five-1': ['four-1'], 'five-2': ['four-2'], 'five-3': ['four-3'], 'five-4': ['four-4'],
+    'four-1': ['five-1'], 'four-2': ['five-2'], 'four-3': ['five-3'], 'four-4': ['five-4']
+  };
   const INITIAL_RECORDS = [];
 
   const $ = selector => document.querySelector(selector);
@@ -126,8 +131,8 @@
     return years ? `${years}岁${rest ? `${rest}个月` : ''}` : `${rest}个月`;
   }
   function coverageFor(vaccine) {
-    if (vaccine.category !== 'free') return null;
-    const sourceId = Object.keys(COVERAGE_RULES).find(id => COVERAGE_RULES[id].includes(vaccine.id) && doneRecordFor(id));
+    const rules = vaccine.category === 'free' ? COVERAGE_RULES : COMBINATION_ALTERNATIVES;
+    const sourceId = Object.keys(rules).find(id => rules[id].includes(vaccine.id) && doneRecordFor(id));
     return sourceId ? vaccineFor(sourceId) : null;
   }
   function vaccineStatus(vaccine) {
