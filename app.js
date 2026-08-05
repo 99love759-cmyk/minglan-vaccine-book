@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'baby-vaccine-book-v2';
   const LEGACY_STORAGE_KEY = 'baby-vaccine-book-v1';
   const CLOUD_STORAGE_KEY = 'baby-vaccine-cloud-v1';
-  const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', skipped: '已跳过' };
+  const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', included: '联合方案', skipped: '已跳过' };
   const SCHEDULE = [
     ['bcg-1','free','卡介苗','第1针','出生时',0,['卡介','bcg']],
     ['hep-b-1','free','乙肝疫苗','第1针','出生时',0,['乙肝','乙肝疫苗']],
@@ -55,12 +55,21 @@
     ['men-b-1','paid','B群流脑疫苗','第1针','6月龄',6,['b群流脑','b群','menb']]
   ].map(([id, category, name, dose, age, month, aliases], order) => ({ id, category, name, dose, age, month, aliases, order }));
 
+  const VACCINE_PURPOSES = {
+    '卡介苗': '结核病', '乙肝疫苗': '乙型肝炎', '脊灰疫苗': '脊髓灰质炎', 'Hib疫苗': 'Hib 侵袭性感染',
+    '百白破疫苗': '百日咳、白喉、破伤风', 'A群流脑多糖疫苗': 'A 群流脑', 'A+C群流脑多糖疫苗': 'A、C 群流脑',
+    '麻腮风疫苗': '麻疹、腮腺炎、风疹', '乙脑减毒活疫苗': '乙型脑炎', '甲肝减毒活疫苗': '甲型肝炎',
+    '白破疫苗': '白喉、破伤风', '五联疫苗': '百日咳、脊灰等 5 类疾病', '四联疫苗': '百日咳、Hib 等 4 类疾病',
+    '13价肺炎疫苗': '肺炎球菌侵袭性疾病', '五价轮状病毒疫苗': '轮状病毒胃肠炎', 'EV71手足口疫苗': 'EV71 相关手足口病',
+    '水痘疫苗': '水痘', '流感疫苗': '季节性流感', 'B群流脑疫苗': 'B 群流脑'
+  };
+
   // Coverage is a schedule aid, not a clinical order. Confirm the product actually used with the vaccination clinic.
   const COVERAGE_RULES = {
     'five-1': ['dtap-1', 'polio-1', 'hib-1'], 'five-2': ['dtap-2', 'polio-2', 'hib-2'],
     'five-3': ['dtap-3', 'polio-3', 'hib-3'], 'five-4': ['dtap-4', 'hib-4'],
-    'four-1': ['dtap-1', 'polio-1'], 'four-2': ['dtap-2', 'polio-2'],
-    'four-3': ['dtap-3', 'polio-3'], 'four-4': ['dtap-4']
+    'four-1': ['dtap-1', 'hib-1'], 'four-2': ['dtap-2', 'hib-2'],
+    'four-3': ['dtap-3', 'hib-3'], 'four-4': ['dtap-4', 'hib-4']
   };
   // Four- and five-component vaccines are alternative courses, not extra courses to stack.
   const COMBINATION_ALTERNATIVES = {
@@ -73,6 +82,20 @@
     'four-3': ['five-1', 'five-2', 'five-3', 'five-4'],
     'four-4': ['five-1', 'five-2', 'five-3', 'five-4']
   };
+  // Once a family chooses a combination-vaccine course, its future component doses stay out of reminders.
+  // They are not counted as completed until the corresponding combination dose is actually recorded.
+  const COMBINATION_COURSES = [
+    { name: '五联疫苗', ids: ['five-1', 'five-2', 'five-3', 'five-4'], includes: {
+      'dtap-1': 'five-1', 'polio-1': 'five-1', 'hib-1': 'five-1',
+      'dtap-2': 'five-2', 'polio-2': 'five-2', 'hib-2': 'five-2',
+      'dtap-3': 'five-3', 'polio-3': 'five-3', 'hib-3': 'five-3',
+      'dtap-4': 'five-4', 'hib-4': 'five-4'
+    } },
+    { name: '四联疫苗', ids: ['four-1', 'four-2', 'four-3', 'four-4'], includes: {
+      'dtap-1': 'four-1', 'hib-1': 'four-1', 'dtap-2': 'four-2', 'hib-2': 'four-2',
+      'dtap-3': 'four-3', 'hib-3': 'four-3', 'dtap-4': 'four-4', 'hib-4': 'four-4'
+    } }
+  ];
   // Production builds start empty. Existing devices retain their local cache, and family members load records from Supabase after joining.
   const INITIAL_RECORDS = [];
 
@@ -124,13 +147,6 @@
   function byRecommendedAge(a, b) { return a.month - b.month || a.order - b.order; }
   function dateToLocal(date) { return new Date(`${date}T12:00:00`).toLocaleDateString('zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric' }); }
   function isoToday() { return new Date().toISOString().slice(0, 10); }
-  function daysUntilRecommended(vaccine) {
-    if (!state.profile.birthDate) return null;
-    const due = new Date(`${state.profile.birthDate}T12:00:00`);
-    due.setMonth(due.getMonth() + vaccine.month);
-    const today = new Date(); today.setHours(12, 0, 0, 0);
-    return Math.round((due - today) / 86400000);
-  }
   function monthsOld() {
     if (!state.profile.birthDate) return null;
     const birth = new Date(`${state.profile.birthDate}T12:00:00`); const now = new Date();
@@ -148,17 +164,24 @@
     const sourceId = Object.keys(rules).find(id => rules[id].includes(vaccine.id) && doneRecordFor(id));
     return sourceId ? vaccineFor(sourceId) : null;
   }
+  function courseFor(vaccine) {
+    const course = COMBINATION_COURSES.find(item => item.includes[vaccine.id] && item.ids.some(id => doneRecordFor(id)));
+    if (!course || coverageFor(vaccine) || doneRecordFor(vaccine.id)) return null;
+    const dose = vaccineFor(course.includes[vaccine.id]);
+    return { name: course.name, dose };
+  }
   function vaccineStatus(vaccine) {
     if (doneRecordFor(vaccine.id)) return 'done';
     if (coverageFor(vaccine)) return 'covered';
     if (recordFor(vaccine.id)?.status === 'skipped') return 'skipped';
+    if (courseFor(vaccine)) return 'included';
     const age = monthsOld(); return age !== null && age >= vaccine.month ? 'due' : 'pending';
   }
-  function statusText(status) { return ({ done: '已接种', covered: '已覆盖', skipped: '已跳过', due: '待接种', pending: '未接种' })[status]; }
+  function statusText(status) { return ({ done: '已接种', covered: '已覆盖', included: '联合方案', skipped: '已跳过', due: '待接种', pending: '未接种' })[status]; }
   function visibleCategory(vaccine, status) {
-    if (filters.category === 'all') return true;
-    if (filters.category === 'covered') return status === 'covered';
-    return vaccine.category === filters.category && status !== 'covered';
+    if (filters.category === 'all') return !['covered', 'included'].includes(status);
+    if (filters.category === 'covered') return ['covered', 'included'].includes(status);
+    return vaccine.category === filters.category && !['covered', 'included'].includes(status);
   }
 
   function renderCloudState() {
@@ -180,32 +203,28 @@
     els.progressLabel.textContent = `${effective} / ${total} 针已完成或覆盖`;
   }
   function renderNext() {
-    const candidates = SCHEDULE.filter(vaccine => !['done', 'covered', 'skipped'].includes(vaccineStatus(vaccine)));
+    const candidates = SCHEDULE.filter(vaccine => !['done', 'covered', 'included', 'skipped'].includes(vaccineStatus(vaccine)));
     const age = monthsOld(); const sorted = candidates.slice().sort(byRecommendedAge); const next = sorted[0];
     const overdue = age === null ? [] : sorted.filter(vaccine => vaccine.month <= age);
     if (!next) { els.nextCard.className = 'next-card empty'; els.nextCard.innerHTML = '<h3>计划内疫苗已全部记录</h3><p>后续可在这里继续登记流感等年度疫苗。</p>'; return; }
     const shown = overdue[0] || next; const prompt = overdue.length ? `已有 ${overdue.length} 针到期或逾期，建议咨询接种门诊。` : `建议在 ${shown.age} 前后安排接种。`;
-    const days = daysUntilRecommended(shown);
-    const countdown = days === null ? '' : days > 0
-      ? `<span class="countdown-badge"><small>倒计时</small><strong>${days} 天</strong></span>`
-      : days === 0 ? '<span class="countdown-badge today"><small>接种提醒</small><strong>就是今天</strong></span>'
-      : `<span class="countdown-badge overdue"><small>已到期</small><strong>${Math.abs(days)} 天</strong></span>`;
+    const purpose = VACCINE_PURPOSES[shown.name] || '相关传染病';
     els.nextCard.className = 'next-card';
-    els.nextCard.innerHTML = `<div class="next-card-title"><h3>${shown.name} ${shown.dose}</h3>${countdown}</div><p>${prompt}</p><span class="next-tag">${CATEGORY_LABEL[shown.category]} · ${shown.age}</span>`;
+    els.nextCard.innerHTML = `<div class="next-card-title"><h3>${shown.name} ${shown.dose}</h3><span class="purpose-badge"><small>主要预防</small><strong>${purpose}</strong></span></div><p>${prompt}</p><span class="next-tag">${CATEGORY_LABEL[shown.category]} · ${shown.age}</span>`;
   }
   function renderSchedule() {
-    const list = SCHEDULE.filter(vaccine => { const status = vaccineStatus(vaccine); return visibleCategory(vaccine, status) && (filters.status === 'all' || filters.status === status); }).sort(byRecommendedAge);
+    const list = SCHEDULE.filter(vaccine => { const status = vaccineStatus(vaccine); const matchesStatus = filters.status === 'all' || filters.status === status || (filters.status === 'covered' && status === 'included'); return visibleCategory(vaccine, status) && matchesStatus; }).sort(byRecommendedAge);
     els.scheduleList.replaceChildren();
     if (!list.length) { els.scheduleList.innerHTML = '<p class="empty-list">没有符合当前筛选条件的疫苗。</p>'; return; }
     list.forEach(vaccine => {
       const fragment = els.vaccineTemplate.content.cloneNode(true); const item = fragment.querySelector('.vaccine-item');
-      const status = vaccineStatus(vaccine); const record = recordFor(vaccine.id); const coverage = coverageFor(vaccine);
+      const status = vaccineStatus(vaccine); const record = recordFor(vaccine.id); const coverage = coverageFor(vaccine); const course = courseFor(vaccine);
       item.classList.add(status); item.dataset.id = vaccine.id; item.querySelector('h3').textContent = vaccine.name;
-      const badge = item.querySelector('.kind-badge'); badge.textContent = ['covered', 'skipped'].includes(status) ? CATEGORY_LABEL[status] : CATEGORY_LABEL[vaccine.category]; badge.classList.add(['covered', 'skipped'].includes(status) ? status : vaccine.category);
-      item.querySelector('.vaccine-meta').textContent = status === 'covered' ? `${vaccine.dose} · 已通过【${coverage.name} ${coverage.dose}】覆盖，无需接种` : `${vaccine.dose} · 建议 ${vaccine.age} · ${statusText(status)}`;
-      item.querySelector('.vaccine-date').textContent = status === 'skipped' ? '已跳过，不再提醒' : doneRecordFor(vaccine.id) ? `接种于 ${dateToLocal(record.date)}` : coverage ? `覆盖来源：${coverage.name} ${coverage.dose}` : '';
+      const badge = item.querySelector('.kind-badge'); badge.textContent = ['covered', 'included', 'skipped'].includes(status) ? CATEGORY_LABEL[status] : CATEGORY_LABEL[vaccine.category]; badge.classList.add(['covered', 'included', 'skipped'].includes(status) ? status : vaccine.category);
+      item.querySelector('.vaccine-meta').textContent = status === 'covered' ? `${vaccine.dose} · 已通过【${coverage.name} ${coverage.dose}】覆盖，无需接种` : status === 'included' ? `${vaccine.dose} · 已纳入【${course.name} ${course.dose.dose}】接种方案` : `${vaccine.dose} · 建议 ${vaccine.age} · ${statusText(status)}`;
+      item.querySelector('.vaccine-date').textContent = status === 'included' ? `将在 ${course.name} ${course.dose.dose} 时完成` : status === 'skipped' ? '已跳过，不再提醒' : doneRecordFor(vaccine.id) ? `接种于 ${dateToLocal(record.date)}` : coverage ? `覆盖来源：${coverage.name} ${coverage.dose}` : '';
       const toggle = item.querySelector('.status-toggle'); const more = item.querySelector('.more-button');
-      if (status === 'covered') { toggle.disabled = true; toggle.setAttribute('aria-label', `已由${coverage.name}覆盖，无需接种`); more.disabled = true; }
+      if (['covered', 'included'].includes(status)) { toggle.disabled = true; toggle.setAttribute('aria-label', status === 'covered' ? `已由${coverage.name}覆盖，无需接种` : `已纳入${course.name}方案，无需单独接种`); more.disabled = true; }
       else { toggle.setAttribute('aria-label', doneRecordFor(vaccine.id) ? `取消 ${vaccine.name}${vaccine.dose} 的已接种记录` : `登记 ${vaccine.name}${vaccine.dose}`); toggle.setAttribute('title', doneRecordFor(vaccine.id) ? '取消已接种记录' : '标记为已接种'); toggle.addEventListener('click', () => toggleRecord(vaccine)); more.setAttribute('aria-label', `管理 ${vaccine.name}${vaccine.dose} 的状态`); more.setAttribute('title', '管理状态'); more.addEventListener('click', () => openDoseDialog(vaccine)); }
       els.scheduleList.append(fragment);
     });
