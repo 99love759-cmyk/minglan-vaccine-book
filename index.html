@@ -101,6 +101,7 @@
           <button type="button" class="tool-button cloud-button" id="openCloud">配置云端同步</button>
           <button type="button" class="tool-button" id="exportData">导出备份</button>
           <label class="tool-button import-label">导入备份<input id="importData" type="file" accept="application/json" /></label>
+          <button type="button" class="tool-button" id="clearAppCache">清除离线缓存并刷新</button>
           <button type="button" class="danger-button" id="resetData">退出云端并清除本机</button>
         </div>
         <p class="privacy-note">未配置时资料只在本机；启用云端后，数据会同步至你自己的 Supabase 项目。导出文件请自行妥善保管。</p>
@@ -140,6 +141,15 @@
       <div class="modal-card history-card">
         <div class="modal-heading"><h2>接种记录</h2><button class="icon-button close-modal" id="closeHistory" aria-label="关闭" title="关闭">&#215;</button></div>
         <div id="historyList" class="history-list"></div>
+      </div>
+    </dialog>
+
+    <dialog id="reminderDialog" class="modal">
+      <div class="modal-card reminder-card">
+        <div class="modal-heading"><h2>待接种项目</h2><button class="icon-button close-modal" id="closeReminderDialog" aria-label="关闭" title="关闭">&#215;</button></div>
+        <p class="reminder-summary" id="reminderSummary"></p>
+        <div class="reminder-list" id="reminderList"></div>
+        <button class="tool-button" id="resetPreferredNext" type="button">恢复智能推荐</button>
       </div>
     </dialog>
 
