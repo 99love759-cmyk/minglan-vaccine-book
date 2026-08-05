@@ -110,7 +110,8 @@
     cloudDialog: $('#cloudDialog'), cloudForm: $('#cloudForm'), supabaseUrl: $('#supabaseUrl'),
     supabaseKey: $('#supabaseKey'), familyCode: $('#familyCode'), cloudFeedback: $('#cloudFeedback'),
     doseDialog: $('#doseDialog'), doseDialogTitle: $('#doseDialogTitle'), doseDate: $('#doseDate'),
-    historyDialog: $('#historyDialog'), historyList: $('#historyList')
+    historyDialog: $('#historyDialog'), historyList: $('#historyList'),
+    reminderDialog: $('#reminderDialog'), reminderList: $('#reminderList'), reminderSummary: $('#reminderSummary')
   };
   let filters = { category: 'all', status: 'all' };
   let pendingRecognition = null;
@@ -118,11 +119,11 @@
   let state = loadState();
   const cloud = { client: null, config: loadCloudConfig(), channel: null, syncing: false, status: 'local' };
 
-  function defaultState() { return { profile: { name: '洺岚', birthDate: '' }, records: INITIAL_RECORDS }; }
+  function defaultState() { return { profile: { name: '洺岚', birthDate: '' }, records: INITIAL_RECORDS, preferredNextId: null }; }
   function normalizedState(raw) {
     const profile = raw && raw.profile ? raw.profile : {};
     const records = raw && Array.isArray(raw.records) ? raw.records : [];
-    return { profile: { name: profile.name || '洺岚', birthDate: profile.birthDate || '' }, records: records.filter(record => SCHEDULE.some(vaccine => vaccine.id === record.vaccineId) && /^\d{4}-\d{2}-\d{2}$/.test(record.date)).map(record => ({ ...record, status: record.status === 'skipped' ? 'skipped' : 'done', note: record.note || '' })) };
+    return { profile: { name: profile.name || '洺岚', birthDate: profile.birthDate || '' }, records: records.filter(record => SCHEDULE.some(vaccine => vaccine.id === record.vaccineId) && /^\d{4}-\d{2}-\d{2}$/.test(record.date)).map(record => ({ ...record, status: record.status === 'skipped' ? 'skipped' : 'done', note: record.note || '' })), preferredNextId: SCHEDULE.some(vaccine => vaccine.id === raw?.preferredNextId) ? raw.preferredNextId : null };
   }
   function loadState() {
     try {
@@ -202,16 +203,31 @@
     els.progressRing.style.setProperty('--progress', `${percent}%`); els.progressBar.style.width = `${percent}%`;
     els.progressLabel.textContent = `${effective} / ${total} 针已完成或覆盖`;
   }
+  function reminderCandidates() { return SCHEDULE.filter(vaccine => !['done', 'covered', 'included', 'skipped'].includes(vaccineStatus(vaccine))).sort(byRecommendedAge); }
   function renderNext() {
-    const candidates = SCHEDULE.filter(vaccine => !['done', 'covered', 'included', 'skipped'].includes(vaccineStatus(vaccine)));
-    const age = monthsOld(); const sorted = candidates.slice().sort(byRecommendedAge); const next = sorted[0];
-    const overdue = age === null ? [] : sorted.filter(vaccine => vaccine.month <= age);
+    const candidates = reminderCandidates(); const age = monthsOld(); const next = candidates[0];
+    const overdue = age === null ? [] : candidates.filter(vaccine => vaccine.month <= age);
     if (!next) { els.nextCard.className = 'next-card empty'; els.nextCard.innerHTML = '<h3>计划内疫苗已全部记录</h3><p>后续可在这里继续登记流感等年度疫苗。</p>'; return; }
-    const shown = overdue[0] || next; const prompt = overdue.length ? `已有 ${overdue.length} 针到期或逾期，建议咨询接种门诊。` : `建议在 ${shown.age} 前后安排接种。`;
+    const preferred = candidates.find(vaccine => vaccine.id === state.preferredNextId);
+    const shown = preferred || overdue[0] || next;
+    const prompt = preferred ? (overdue.length ? `已设为重点展示；另有 ${overdue.length} 针到期或逾期。` : '已设为重点展示。') : overdue.length ? `已有 ${overdue.length} 针到期或逾期，建议咨询接种门诊。` : `建议在 ${shown.age} 前后安排接种。`;
     const purpose = VACCINE_PURPOSES[shown.name] || '相关传染病';
     els.nextCard.className = 'next-card';
-    els.nextCard.innerHTML = `<div class="next-card-title"><h3>${shown.name} ${shown.dose}</h3><span class="purpose-badge"><small>主要预防</small><strong>${purpose}</strong></span></div><p>${prompt}</p><span class="next-tag">${CATEGORY_LABEL[shown.category]} · ${shown.age}</span>`;
+    els.nextCard.innerHTML = `<div class="next-card-title"><h3>${shown.name} ${shown.dose}</h3><span class="purpose-badge"><small>主要预防</small><strong>${purpose}</strong></span></div><p>${prompt}</p><button class="next-details-button" id="showReminderOptions" type="button">${overdue.length ? `查看 ${overdue.length} 针待接种项目` : '选择首页展示疫苗'}</button><span class="next-tag">${CATEGORY_LABEL[shown.category]} · ${shown.age}</span>`;
+    $('#showReminderOptions').addEventListener('click', openReminderDialog);
   }
+  function renderReminderOptions() {
+    const candidates = reminderCandidates(); const age = monthsOld(); const overdue = age === null ? [] : candidates.filter(vaccine => vaccine.month <= age);
+    els.reminderSummary.textContent = overdue.length ? `已有 ${overdue.length} 针到期或逾期` : '选择一针作为首页展示';
+    els.reminderList.replaceChildren();
+    candidates.forEach(vaccine => {
+      const selected = vaccine.id === state.preferredNextId; const status = vaccineStatus(vaccine);
+      const row = document.createElement('article'); row.className = `reminder-option${selected ? ' selected' : ''}`;
+      row.innerHTML = `<div><h3>${vaccine.name} ${vaccine.dose}</h3><p>${statusText(status)} · 建议 ${vaccine.age}</p></div><button class="${selected ? 'selected-reminder-button' : 'select-reminder-button'}" type="button" data-reminder-id="${vaccine.id}">${selected ? '正在展示' : '设为展示'}</button>`;
+      els.reminderList.append(row);
+    });
+  }
+  function openReminderDialog() { renderReminderOptions(); els.reminderDialog.showModal(); }
   function renderSchedule() {
     const list = SCHEDULE.filter(vaccine => { const status = vaccineStatus(vaccine); const matchesStatus = filters.status === 'all' || filters.status === status || (filters.status === 'covered' && status === 'included'); return visibleCategory(vaccine, status) && matchesStatus; }).sort(byRecommendedAge);
     els.scheduleList.replaceChildren();
@@ -291,6 +307,14 @@
     if (!records.length) { els.historyList.innerHTML = '<p class="empty-list">尚未登记接种记录。</p>'; return; }
     records.forEach(record => { const vaccine = vaccineFor(record.vaccineId); if (!vaccine) return; const row = document.createElement('article'); row.className = 'history-row'; const skipped = record.status === 'skipped'; row.innerHTML = `<div><h3>${vaccine.name} ${vaccine.dose}</h3><p>${skipped ? '已跳过' : `${CATEGORY_LABEL[vaccine.category]}疫苗 · 建议 ${vaccine.age}`}${record.note ? ` · ${record.note}` : ''}</p></div><time>${skipped ? '已跳过' : dateToLocal(record.date)}</time>`; els.historyList.append(row); });
   }
+  async function clearOfflineCache() {
+    if (!window.confirm('将清除本网页的离线缓存并刷新，以加载最新版本。宝宝资料、接种记录和云端数据不会删除。是否继续？')) return;
+    try {
+      if ('serviceWorker' in navigator) { const registrations = await navigator.serviceWorker.getRegistrations(); await Promise.all(registrations.map(registration => registration.unregister())); }
+      if ('caches' in window) { const names = await caches.keys(); await Promise.all(names.filter(name => name.startsWith('baby-vaccine-')).map(name => caches.delete(name))); }
+      const refreshed = new URL(window.location.href); refreshed.searchParams.set('refresh', Date.now().toString()); window.location.replace(refreshed.toString());
+    } catch (_) { window.alert('缓存清理未完成，请关闭本页面后重新打开。'); }
+  }
   function exportData() { const blob = new Blob([JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), ...state }, null, 2)], { type: 'application/json' }); const anchor = document.createElement('a'); anchor.href = URL.createObjectURL(blob); anchor.download = `洺岚的疫苗本备份-${isoToday()}.json`; anchor.click(); URL.revokeObjectURL(anchor.href); }
   function importData(file) {
     const reader = new FileReader(); reader.onload = () => { try { const imported = JSON.parse(reader.result); if (!imported.profile || !Array.isArray(imported.records)) throw new Error('format'); state = normalizedState(imported); saveState(); render(); void syncAllLocalToCloud(); els.settingsDialog.close(); window.alert('备份已导入到本机。'); } catch (_) { window.alert('无法读取该备份文件，请选择由本应用导出的 JSON 文件。'); } }; reader.readAsText(file);
@@ -361,7 +385,7 @@
   async function disconnectAndClearLocal() {
     if (!window.confirm('这只会退出此设备并清除本机缓存，不会删除云端的家庭记录。以后可凭邀请码重新加入。是否继续？')) return;
     if (cloud.channel && cloud.client) await cloud.client.removeChannel(cloud.channel); if (cloud.client) await cloud.client.auth.signOut();
-    cloud.client = null; cloud.channel = null; cloud.config = {}; cloud.status = 'local'; localStorage.removeItem(CLOUD_STORAGE_KEY); state = { profile: { name: '洺岚', birthDate: '' }, records: [] }; saveState(); render(); els.settingsDialog.close();
+    cloud.client = null; cloud.channel = null; cloud.config = {}; cloud.status = 'local'; localStorage.removeItem(CLOUD_STORAGE_KEY); state = { profile: { name: '洺岚', birthDate: '' }, records: [], preferredNextId: null }; saveState(); render(); els.settingsDialog.close();
   }
 
   document.querySelectorAll('.segment').forEach(button => button.addEventListener('click', () => { filters.category = button.dataset.category; document.querySelectorAll('.segment').forEach(item => { item.classList.toggle('active', item === button); item.setAttribute('aria-selected', item === button ? 'true' : 'false'); }); renderSchedule(); }));
@@ -370,6 +394,9 @@
   $('#openSettings').addEventListener('click', () => { els.nameInput.value = state.profile.name; els.birthInput.value = state.profile.birthDate; renderCloudState(); els.settingsDialog.showModal(); });
   els.settingsDialog.addEventListener('close', () => { if (els.settingsDialog.returnValue !== 'save') return; state.profile = { name: els.nameInput.value.trim() || '洺岚', birthDate: els.birthInput.value }; saveState(); render(); void syncProfileToCloud(); });
   $('#showHistory').addEventListener('click', () => { renderHistory(); els.historyDialog.showModal(); }); $('#closeHistory').addEventListener('click', () => els.historyDialog.close());
+  $('#closeReminderDialog').addEventListener('click', () => els.reminderDialog.close());
+  $('#resetPreferredNext').addEventListener('click', () => { state.preferredNextId = null; saveState(); render(); renderReminderOptions(); });
+  els.reminderList.addEventListener('click', event => { const button = event.target.closest('[data-reminder-id]'); if (!button) return; state.preferredNextId = button.dataset.reminderId; saveState(); render(); renderReminderOptions(); });
   $('#closeDoseDialog').addEventListener('click', () => els.doseDialog.close());
   $('#saveDone').addEventListener('click', () => {
     if (!activeDose) return;
@@ -381,7 +408,7 @@
   $('#clearDoseStatus').addEventListener('click', () => { if (activeDose) { removeRecord(activeDose.id); els.doseDialog.close(); } });
   els.doseDialog.addEventListener('close', () => { activeDose = null; });
   $('#exportData').addEventListener('click', exportData); $('#importData').addEventListener('change', event => { if (event.target.files[0]) importData(event.target.files[0]); event.target.value = ''; });
-  $('#resetData').addEventListener('click', () => void disconnectAndClearLocal());
+  $('#resetData').addEventListener('click', () => void disconnectAndClearLocal()); $('#clearAppCache').addEventListener('click', () => void clearOfflineCache());
   $('#openCloud').addEventListener('click', () => { els.supabaseUrl.value = cloud.config.url || ''; els.supabaseKey.value = cloud.config.key || ''; els.familyCode.value = ''; setCloudFeedback(''); els.cloudDialog.showModal(); });
   $('#closeCloud').addEventListener('click', () => els.cloudDialog.close());
   els.cloudForm.addEventListener('submit', event => { event.preventDefault(); const action = event.submitter && event.submitter.dataset.cloudAction; if (action) void createOrJoinFamily(action); });
