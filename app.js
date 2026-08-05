@@ -4,14 +4,17 @@
   const STORAGE_KEY = 'baby-vaccine-book-v2';
   const LEGACY_STORAGE_KEY = 'baby-vaccine-book-v1';
   const CLOUD_STORAGE_KEY = 'baby-vaccine-cloud-v1';
-  const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖' };
+  const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', skipped: '已跳过' };
   const SCHEDULE = [
     ['bcg-1','free','卡介苗','第1针','出生时',0,['卡介','bcg']],
     ['hep-b-1','free','乙肝疫苗','第1针','出生时',0,['乙肝','乙肝疫苗']],
     ['hep-b-2','free','乙肝疫苗','第2针','1月龄',1,['乙肝','乙肝疫苗']],
     ['polio-1','free','脊灰疫苗','第1针','2月龄',2,['脊灰','脊髓灰质炎','小儿麻痹','ipv']],
+    ['hib-1','free','Hib疫苗','第1针','2月龄',2,['hib','b型流感嗜血杆菌']],
     ['polio-2','free','脊灰疫苗','第2针','3月龄',3,['脊灰','脊髓灰质炎','小儿麻痹','ipv']],
+    ['hib-2','free','Hib疫苗','第2针','3月龄',3,['hib','b型流感嗜血杆菌']],
     ['polio-3','free','脊灰疫苗','第3针','4月龄',4,['脊灰','脊髓灰质炎','小儿麻痹','opv']],
+    ['hib-3','free','Hib疫苗','第3针','4月龄',4,['hib','b型流感嗜血杆菌']],
     ['dtap-1','free','百白破疫苗','第1针','3月龄',3,['百白破','dtap']],
     ['dtap-2','free','百白破疫苗','第2针','4月龄',4,['百白破','dtap']],
     ['dtap-3','free','百白破疫苗','第3针','5月龄',5,['百白破','dtap']],
@@ -21,6 +24,7 @@
     ['je-1','free','乙脑减毒活疫苗','第1针','8月龄',8,['乙脑','乙型脑炎']],
     ['men-a-2','free','A群流脑多糖疫苗','第2针','9月龄',9,['a群流脑','a群','流脑']],
     ['dtap-4','free','百白破疫苗','第4针','18月龄',18,['百白破','dtap']],
+    ['hib-4','free','Hib疫苗','第4针','18月龄',18,['hib','b型流感嗜血杆菌']],
     ['mmr-2','free','麻腮风疫苗','第2针','18月龄',18,['麻腮风','mmr']],
     ['hep-a-1','free','甲肝减毒活疫苗','第1针','18月龄',18,['甲肝','甲型肝炎']],
     ['je-2','free','乙脑减毒活疫苗','第2针','2周岁',24,['乙脑','乙型脑炎']],
@@ -53,8 +57,8 @@
 
   // Coverage is a schedule aid, not a clinical order. Confirm the product actually used with the vaccination clinic.
   const COVERAGE_RULES = {
-    'five-1': ['dtap-1', 'polio-1'], 'five-2': ['dtap-2', 'polio-2'],
-    'five-3': ['dtap-3', 'polio-3'], 'five-4': ['dtap-4'],
+    'five-1': ['dtap-1', 'polio-1', 'hib-1'], 'five-2': ['dtap-2', 'polio-2', 'hib-2'],
+    'five-3': ['dtap-3', 'polio-3', 'hib-3'], 'five-4': ['dtap-4', 'hib-4'],
     'four-1': ['dtap-1', 'polio-1'], 'four-2': ['dtap-2', 'polio-2'],
     'four-3': ['dtap-3', 'polio-3'], 'four-4': ['dtap-4']
   };
@@ -71,10 +75,12 @@
     nameInput: $('#nameInput'), birthInput: $('#birthInput'), cloudSummary: $('#cloudSummary'),
     cloudDialog: $('#cloudDialog'), cloudForm: $('#cloudForm'), supabaseUrl: $('#supabaseUrl'),
     supabaseKey: $('#supabaseKey'), familyCode: $('#familyCode'), cloudFeedback: $('#cloudFeedback'),
+    doseDialog: $('#doseDialog'), doseDialogTitle: $('#doseDialogTitle'), doseDate: $('#doseDate'),
     historyDialog: $('#historyDialog'), historyList: $('#historyList')
   };
   let filters = { category: 'all', status: 'all' };
   let pendingRecognition = null;
+  let activeDose = null;
   let state = loadState();
   const cloud = { client: null, config: loadCloudConfig(), channel: null, syncing: false, status: 'local' };
 
@@ -82,7 +88,7 @@
   function normalizedState(raw) {
     const profile = raw && raw.profile ? raw.profile : {};
     const records = raw && Array.isArray(raw.records) ? raw.records : [];
-    return { profile: { name: profile.name || '洺岚', birthDate: profile.birthDate || '' }, records: records.filter(record => SCHEDULE.some(vaccine => vaccine.id === record.vaccineId) && /^\d{4}-\d{2}-\d{2}$/.test(record.date)).map(record => ({ ...record, note: record.note || '' })) };
+    return { profile: { name: profile.name || '洺岚', birthDate: profile.birthDate || '' }, records: records.filter(record => SCHEDULE.some(vaccine => vaccine.id === record.vaccineId) && /^\d{4}-\d{2}-\d{2}$/.test(record.date)).map(record => ({ ...record, status: record.status === 'skipped' ? 'skipped' : 'done', note: record.note || '' })) };
   }
   function loadState() {
     try {
@@ -102,6 +108,7 @@
   }
   function saveCloudConfig() { localStorage.setItem(CLOUD_STORAGE_KEY, JSON.stringify(cloud.config)); }
   function recordFor(id) { return state.records.find(record => record.vaccineId === id); }
+  function doneRecordFor(id) { const record = recordFor(id); return record && record.status === 'done' ? record : null; }
   function vaccineFor(id) { return SCHEDULE.find(vaccine => vaccine.id === id); }
   function byRecommendedAge(a, b) { return a.month - b.month || a.order - b.order; }
   function dateToLocal(date) { return new Date(`${date}T12:00:00`).toLocaleDateString('zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric' }); }
@@ -120,15 +127,16 @@
   }
   function coverageFor(vaccine) {
     if (vaccine.category !== 'free') return null;
-    const sourceId = Object.keys(COVERAGE_RULES).find(id => COVERAGE_RULES[id].includes(vaccine.id) && recordFor(id));
+    const sourceId = Object.keys(COVERAGE_RULES).find(id => COVERAGE_RULES[id].includes(vaccine.id) && doneRecordFor(id));
     return sourceId ? vaccineFor(sourceId) : null;
   }
   function vaccineStatus(vaccine) {
-    if (recordFor(vaccine.id)) return 'done';
+    if (doneRecordFor(vaccine.id)) return 'done';
     if (coverageFor(vaccine)) return 'covered';
+    if (recordFor(vaccine.id)?.status === 'skipped') return 'skipped';
     const age = monthsOld(); return age !== null && age >= vaccine.month ? 'due' : 'pending';
   }
-  function statusText(status) { return ({ done: '已接种', covered: '已覆盖', due: '待接种', pending: '未接种' })[status]; }
+  function statusText(status) { return ({ done: '已接种', covered: '已覆盖', skipped: '已跳过', due: '待接种', pending: '未接种' })[status]; }
   function visibleCategory(vaccine, status) {
     if (filters.category === 'all') return true;
     if (filters.category === 'covered') return status === 'covered';
@@ -154,7 +162,7 @@
     els.progressLabel.textContent = `${effective} / ${total} 针已完成或覆盖`;
   }
   function renderNext() {
-    const candidates = SCHEDULE.filter(vaccine => !['done', 'covered'].includes(vaccineStatus(vaccine)));
+    const candidates = SCHEDULE.filter(vaccine => !['done', 'covered', 'skipped'].includes(vaccineStatus(vaccine)));
     const age = monthsOld(); const sorted = candidates.slice().sort(byRecommendedAge); const next = sorted[0];
     const overdue = age === null ? [] : sorted.filter(vaccine => vaccine.month <= age);
     if (!next) { els.nextCard.className = 'next-card empty'; els.nextCard.innerHTML = '<h3>计划内疫苗已全部记录</h3><p>后续可在这里继续登记流感等年度疫苗。</p>'; return; }
@@ -170,12 +178,12 @@
       const fragment = els.vaccineTemplate.content.cloneNode(true); const item = fragment.querySelector('.vaccine-item');
       const status = vaccineStatus(vaccine); const record = recordFor(vaccine.id); const coverage = coverageFor(vaccine);
       item.classList.add(status); item.dataset.id = vaccine.id; item.querySelector('h3').textContent = vaccine.name;
-      const badge = item.querySelector('.kind-badge'); badge.textContent = status === 'covered' ? CATEGORY_LABEL.covered : CATEGORY_LABEL[vaccine.category]; badge.classList.add(status === 'covered' ? 'covered' : vaccine.category);
+      const badge = item.querySelector('.kind-badge'); badge.textContent = ['covered', 'skipped'].includes(status) ? CATEGORY_LABEL[status] : CATEGORY_LABEL[vaccine.category]; badge.classList.add(['covered', 'skipped'].includes(status) ? status : vaccine.category);
       item.querySelector('.vaccine-meta').textContent = status === 'covered' ? `${vaccine.dose} · 已通过【${coverage.name} ${coverage.dose}】覆盖，无需接种` : `${vaccine.dose} · 建议 ${vaccine.age} · ${statusText(status)}`;
-      item.querySelector('.vaccine-date').textContent = record ? `接种于 ${dateToLocal(record.date)}` : coverage ? `覆盖来源：${coverage.name} ${coverage.dose}` : '';
+      item.querySelector('.vaccine-date').textContent = status === 'skipped' ? '已跳过，不再提醒' : doneRecordFor(vaccine.id) ? `接种于 ${dateToLocal(record.date)}` : coverage ? `覆盖来源：${coverage.name} ${coverage.dose}` : '';
       const toggle = item.querySelector('.status-toggle'); const more = item.querySelector('.more-button');
       if (status === 'covered') { toggle.disabled = true; toggle.setAttribute('aria-label', `已由${coverage.name}覆盖，无需接种`); more.disabled = true; }
-      else { toggle.setAttribute('aria-label', record ? `取消 ${vaccine.name}${vaccine.dose} 的已接种记录` : `登记 ${vaccine.name}${vaccine.dose}`); toggle.setAttribute('title', record ? '取消已接种记录' : '标记为已接种'); toggle.addEventListener('click', () => toggleRecord(vaccine)); more.addEventListener('click', () => editRecordDate(vaccine)); }
+      else { toggle.setAttribute('aria-label', doneRecordFor(vaccine.id) ? `取消 ${vaccine.name}${vaccine.dose} 的已接种记录` : `登记 ${vaccine.name}${vaccine.dose}`); toggle.setAttribute('title', doneRecordFor(vaccine.id) ? '取消已接种记录' : '标记为已接种'); toggle.addEventListener('click', () => toggleRecord(vaccine)); more.setAttribute('aria-label', `管理 ${vaccine.name}${vaccine.dose} 的状态`); more.setAttribute('title', '管理状态'); more.addEventListener('click', () => openDoseDialog(vaccine)); }
       els.scheduleList.append(fragment);
     });
   }
@@ -183,17 +191,30 @@
 
   function setRecord(vaccineId, date, source = 'manual', note = '') {
     const existing = recordFor(vaccineId);
-    if (existing) Object.assign(existing, { date, source, note: note || existing.note || '' }); else state.records.push({ vaccineId, date, source, note });
+    if (existing) Object.assign(existing, { date, status: 'done', source, note: note || existing.note || '' }); else state.records.push({ vaccineId, date, status: 'done', source, note });
+    saveState(); render(); void syncRecordToCloud(vaccineId);
+  }
+  function setSkipped(vaccineId) {
+    const existing = recordFor(vaccineId);
+    if (existing) Object.assign(existing, { date: isoToday(), status: 'skipped', source: 'manual' }); else state.records.push({ vaccineId, date: isoToday(), status: 'skipped', source: 'manual', note: '' });
     saveState(); render(); void syncRecordToCloud(vaccineId);
   }
   function removeRecord(vaccineId) { state.records = state.records.filter(record => record.vaccineId !== vaccineId); saveState(); render(); void deleteRecordFromCloud(vaccineId); }
   function toggleRecord(vaccine) {
-    const existing = recordFor(vaccine.id);
+    const existing = doneRecordFor(vaccine.id);
     if (existing) { if (window.confirm(`取消“${vaccine.name} ${vaccine.dose}”的接种记录？`)) removeRecord(vaccine.id); return; }
     const date = window.prompt(`登记 ${vaccine.name} ${vaccine.dose} 的接种日期`, isoToday());
     if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) setRecord(vaccine.id, date);
   }
-  function editRecordDate(vaccine) { const record = recordFor(vaccine.id); const date = window.prompt(`${vaccine.name} ${vaccine.dose} 的接种日期`, record ? record.date : isoToday()); if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) setRecord(vaccine.id, date); }
+  function openDoseDialog(vaccine) {
+    activeDose = vaccine; const record = recordFor(vaccine.id); const done = doneRecordFor(vaccine.id);
+    els.doseDialogTitle.textContent = `${vaccine.name} ${vaccine.dose}`;
+    els.doseDate.value = done ? done.date : isoToday();
+    $('#saveDone').textContent = record?.status === 'skipped' ? '改为已接种' : '保存为已接种';
+    $('#saveSkipped').textContent = record?.status === 'skipped' ? '保持跳过' : '标记为跳过';
+    $('#clearDoseStatus').disabled = !record;
+    els.doseDialog.showModal();
+  }
 
   function parseDate(text) {
     const now = new Date();
@@ -212,7 +233,7 @@
     const candidates = SCHEDULE.filter(vaccine => vaccine.aliases.some(alias => normalized.includes(alias.toLowerCase())) || normalized.includes(vaccine.name.toLowerCase()));
     if (!candidates.length) return { error: '没有识别出疫苗名称。可尝试输入“乙脑、手足口、13价、五联、四联、轮状、乙肝”等名称。' };
     const sameDose = candidates.filter(vaccine => doseNumber ? vaccine.dose.includes(String(doseNumber)) : true); const pool = sameDose.length ? sameDose : candidates;
-    return { vaccine: pool.find(vaccine => !recordFor(vaccine.id)) || pool[pool.length - 1], date: parseDate(normalized) };
+    return { vaccine: pool.find(vaccine => !doneRecordFor(vaccine.id)) || pool[pool.length - 1], date: parseDate(normalized) };
   }
   function showRecognition(result) {
     els.recognition.classList.remove('hidden');
@@ -226,7 +247,7 @@
   function renderHistory() {
     const records = state.records.slice().sort((a, b) => b.date.localeCompare(a.date)); els.historyList.replaceChildren();
     if (!records.length) { els.historyList.innerHTML = '<p class="empty-list">尚未登记接种记录。</p>'; return; }
-    records.forEach(record => { const vaccine = vaccineFor(record.vaccineId); if (!vaccine) return; const row = document.createElement('article'); row.className = 'history-row'; row.innerHTML = `<div><h3>${vaccine.name} ${vaccine.dose}</h3><p>${CATEGORY_LABEL[vaccine.category]}疫苗 · 建议 ${vaccine.age}${record.note ? ` · ${record.note}` : ''}</p></div><time>${dateToLocal(record.date)}</time>`; els.historyList.append(row); });
+    records.forEach(record => { const vaccine = vaccineFor(record.vaccineId); if (!vaccine) return; const row = document.createElement('article'); row.className = 'history-row'; const skipped = record.status === 'skipped'; row.innerHTML = `<div><h3>${vaccine.name} ${vaccine.dose}</h3><p>${skipped ? '已跳过' : `${CATEGORY_LABEL[vaccine.category]}疫苗 · 建议 ${vaccine.age}`}${record.note ? ` · ${record.note}` : ''}</p></div><time>${skipped ? '已跳过' : dateToLocal(record.date)}</time>`; els.historyList.append(row); });
   }
   function exportData() { const blob = new Blob([JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), ...state }, null, 2)], { type: 'application/json' }); const anchor = document.createElement('a'); anchor.href = URL.createObjectURL(blob); anchor.download = `洺岚的疫苗本备份-${isoToday()}.json`; anchor.click(); URL.revokeObjectURL(anchor.href); }
   function importData(file) {
@@ -266,11 +287,11 @@
     if (!cloud.client || !familyId()) return;
     const [profileResponse, recordResponse] = await Promise.all([
       cloud.client.from('baby_profiles').select('baby_name,birth_date').eq('family_id', familyId()).maybeSingle(),
-      cloud.client.from('vaccination_records').select('vaccine_id,vaccinated_on,status,notes').eq('family_id', familyId()).eq('status', 'done')
+      cloud.client.from('vaccination_records').select('vaccine_id,vaccinated_on,status,notes').eq('family_id', familyId())
     ]);
     if (profileResponse.error) throw profileResponse.error; if (recordResponse.error) throw recordResponse.error;
     if (profileResponse.data) state.profile = { name: profileResponse.data.baby_name || '洺岚', birthDate: profileResponse.data.birth_date || '' };
-    state.records = recordResponse.data.filter(record => vaccineFor(record.vaccine_id)).map(record => ({ vaccineId: record.vaccine_id, date: record.vaccinated_on, source: 'cloud', note: record.notes || '' }));
+    state.records = recordResponse.data.filter(record => vaccineFor(record.vaccine_id)).map(record => ({ vaccineId: record.vaccine_id, date: record.vaccinated_on, status: record.status === 'skipped' ? 'skipped' : 'done', source: 'cloud', note: record.notes || '' }));
     saveState(); render();
   }
   async function syncProfileToCloud() {
@@ -279,14 +300,14 @@
   }
   async function syncRecordToCloud(vaccineId) {
     if (!cloudReady()) return; const record = recordFor(vaccineId); const vaccine = vaccineFor(vaccineId); if (!record || !vaccine) return;
-    const { error } = await cloud.client.from('vaccination_records').upsert({ family_id: familyId(), vaccine_id: vaccineId, vaccine_name: vaccine.name, dose: vaccine.dose, vaccinated_on: record.date, status: 'done', notes: record.note || '' }, { onConflict: 'family_id,vaccine_id' }); if (error) markCloudError(error);
+    const { error } = await cloud.client.from('vaccination_records').upsert({ family_id: familyId(), vaccine_id: vaccineId, vaccine_name: vaccine.name, dose: vaccine.dose, vaccinated_on: record.date, status: record.status, notes: record.note || '' }, { onConflict: 'family_id,vaccine_id' }); if (error) markCloudError(error);
   }
   async function deleteRecordFromCloud(vaccineId) { if (!cloudReady()) return; const { error } = await cloud.client.from('vaccination_records').delete().eq('family_id', familyId()).eq('vaccine_id', vaccineId); if (error) markCloudError(error); }
   async function syncAllLocalToCloud() {
     if (!cloudReady()) return;
     cloud.syncing = true;
     try {
-      await syncProfileToCloud(); const rows = state.records.map(record => { const vaccine = vaccineFor(record.vaccineId); return { family_id: familyId(), vaccine_id: record.vaccineId, vaccine_name: vaccine.name, dose: vaccine.dose, vaccinated_on: record.date, status: 'done', notes: record.note || '' }; });
+      await syncProfileToCloud(); const rows = state.records.map(record => { const vaccine = vaccineFor(record.vaccineId); return { family_id: familyId(), vaccine_id: record.vaccineId, vaccine_name: vaccine.name, dose: vaccine.dose, vaccinated_on: record.date, status: record.status, notes: record.note || '' }; });
       if (rows.length) { const { error } = await cloud.client.from('vaccination_records').upsert(rows, { onConflict: 'family_id,vaccine_id' }); if (error) throw error; }
     } catch (error) { markCloudError(error); } finally { cloud.syncing = false; }
   }
@@ -307,6 +328,16 @@
   $('#openSettings').addEventListener('click', () => { els.nameInput.value = state.profile.name; els.birthInput.value = state.profile.birthDate; renderCloudState(); els.settingsDialog.showModal(); });
   els.settingsDialog.addEventListener('close', () => { if (els.settingsDialog.returnValue !== 'save') return; state.profile = { name: els.nameInput.value.trim() || '洺岚', birthDate: els.birthInput.value }; saveState(); render(); void syncProfileToCloud(); });
   $('#showHistory').addEventListener('click', () => { renderHistory(); els.historyDialog.showModal(); }); $('#closeHistory').addEventListener('click', () => els.historyDialog.close());
+  $('#closeDoseDialog').addEventListener('click', () => els.doseDialog.close());
+  $('#saveDone').addEventListener('click', () => {
+    if (!activeDose) return;
+    const date = els.doseDate.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { window.alert('请选择有效接种日期。'); return; }
+    setRecord(activeDose.id, date); els.doseDialog.close();
+  });
+  $('#saveSkipped').addEventListener('click', () => { if (activeDose) { setSkipped(activeDose.id); els.doseDialog.close(); } });
+  $('#clearDoseStatus').addEventListener('click', () => { if (activeDose) { removeRecord(activeDose.id); els.doseDialog.close(); } });
+  els.doseDialog.addEventListener('close', () => { activeDose = null; });
   $('#exportData').addEventListener('click', exportData); $('#importData').addEventListener('change', event => { if (event.target.files[0]) importData(event.target.files[0]); event.target.value = ''; });
   $('#resetData').addEventListener('click', () => void disconnectAndClearLocal());
   $('#openCloud').addEventListener('click', () => { els.supabaseUrl.value = cloud.config.url || ''; els.supabaseKey.value = cloud.config.key || ''; els.familyCode.value = ''; setCloudFeedback(''); els.cloudDialog.showModal(); });
