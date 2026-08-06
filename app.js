@@ -103,7 +103,7 @@
   const els = {
     babyName: $('#babyName'), babyAge: $('#babyAge'), progressValue: $('#progressValue'),
     progressRing: $('#progressRing'), progressBar: $('#progressBar'), progressLabel: $('#progressLabel'),
-    syncLabel: $('#syncLabel'), syncBadge: $('#syncBadge'), nextCard: $('#nextCard'),
+    syncBadge: $('#syncBadge'), nextCard: $('#nextCard'),
     naturalInput: $('#naturalInput'), recordForm: $('#recordForm'), recognition: $('#recognition'),
     scheduleList: $('#scheduleList'), vaccineTemplate: $('#vaccineTemplate'), settingsDialog: $('#settingsDialog'),
     nameInput: $('#nameInput'), birthInput: $('#birthInput'), cloudSummary: $('#cloudSummary'),
@@ -148,17 +148,20 @@
   function byRecommendedAge(a, b) { return a.month - b.month || a.order - b.order; }
   function dateToLocal(date) { return new Date(`${date}T12:00:00`).toLocaleDateString('zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric' }); }
   function isoToday() { return new Date().toISOString().slice(0, 10); }
-  function monthsOld() {
+  function ageParts() {
     if (!state.profile.birthDate) return null;
-    const birth = new Date(`${state.profile.birthDate}T12:00:00`); const now = new Date();
+    const birth = new Date(`${state.profile.birthDate}T12:00:00`); const now = new Date(); now.setHours(12, 0, 0, 0);
     let months = (now.getFullYear() - birth.getFullYear()) * 12 + now.getMonth() - birth.getMonth();
-    if (now.getDate() < birth.getDate()) months--;
-    return Math.max(0, months);
+    const anniversaryFor = count => { const date = new Date(birth); const day = date.getDate(); date.setDate(1); date.setMonth(date.getMonth() + count); date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate())); return date; };
+    if (anniversaryFor(months) > now) months--;
+    months = Math.max(0, months); const anniversary = anniversaryFor(months);
+    return { months, days: Math.max(0, Math.floor((now - anniversary) / 86400000)) };
   }
+  function monthsOld() { return ageParts()?.months ?? null; }
   function displayAge() {
-    const months = monthsOld(); if (months === null) return '设置出生日期后查看接种进度';
-    const years = Math.floor(months / 12); const rest = months % 12;
-    return years ? `${years}岁${rest ? `${rest}个月` : ''}` : `${rest}个月`;
+    const age = ageParts(); if (!age) return '设置出生日期后查看接种进度';
+    const years = Math.floor(age.months / 12); const rest = age.months % 12; const months = years ? `${years}岁${rest ? `${rest}个月` : ''}` : `${rest}个月`;
+    return `${months}${age.days ? `${age.days}天` : ''}`;
   }
   function coverageFor(vaccine) {
     const rules = vaccine.category === 'free' ? COVERAGE_RULES : COMBINATION_ALTERNATIVES;
@@ -178,16 +181,20 @@
     if (courseFor(vaccine)) return 'included';
     const age = monthsOld(); return age !== null && age >= vaccine.month ? 'due' : 'pending';
   }
-  function statusText(status) { return ({ done: '已接种', covered: '已覆盖', included: '联合方案', skipped: '已跳过', due: '待接种', pending: '未接种' })[status]; }
+  function statusText(status) { return ({ done: '已接种', covered: '已覆盖', included: '联合方案', skipped: '已跳过', due: '待接种', pending: '待接种' })[status]; }
   function visibleCategory(vaccine, status) {
-    if (filters.category === 'all') return !['done', 'covered', 'included'].includes(status);
+    if (filters.category === 'all') {
+      if (filters.status === 'done') return status === 'done';
+      if (filters.status === 'covered') return ['covered', 'included'].includes(status);
+      if (filters.status === 'skipped') return status === 'skipped';
+      return !['done', 'covered', 'included'].includes(status);
+    }
     if (filters.category === 'covered') return ['covered', 'included'].includes(status);
     return vaccine.category === filters.category && !['covered', 'included'].includes(status);
   }
 
   function renderCloudState() {
     const connected = cloud.status === 'connected';
-    els.syncLabel.textContent = connected ? '家庭云端同步' : '本地离线记录';
     els.syncBadge.textContent = connected ? '已云端同步' : cloud.status === 'error' ? '同步失败' : '仅存本机';
     els.syncBadge.classList.toggle('cloud-live', connected);
     els.cloudSummary.classList.toggle('connected', connected);

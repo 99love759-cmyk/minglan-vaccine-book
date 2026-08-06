@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f05c74" />
+    <meta name="theme-color" content="#f05c74" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1d2526" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="洺岚疫苗本" />
@@ -18,16 +19,14 @@
     <main class="app-shell">
       <header class="hero">
         <div class="hero-topline">
-          <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+          <h1 class="book-title" id="babyName">洺岚的疫苗本</h1>
           <button class="icon-button settings-button" id="openSettings" aria-label="宝宝信息与数据设置" title="宝宝信息与数据设置">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
-        <p class="eyebrow" id="syncLabel">本地离线记录</p>
         <div class="hero-copy">
           <div>
-            <h1 id="babyName">洺岚的疫苗本</h1>
-            <p id="babyAge">设置出生日期后查看接种进度</p>
+            <p class="age-display" id="babyAge">设置出生日期后查看接种进度</p>
           </div>
           <div class="progress-ring" id="progressRing" aria-label="接种完成进度"><strong id="progressValue">0%</strong></div>
         </div>
