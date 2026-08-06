@@ -4,7 +4,8 @@
   const STORAGE_KEY = 'baby-vaccine-book-v2';
   const LEGACY_STORAGE_KEY = 'baby-vaccine-book-v1';
   const CLOUD_STORAGE_KEY = 'baby-vaccine-cloud-v1';
-  const APP_VERSION = '16';
+  const APP_VERSION = '17';
+  const APPEARANCE_STORAGE_KEY = 'baby-vaccine-appearance-v1';
   const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', included: '联合方案', skipped: '已跳过' };
   const SCHEDULE = [
     ['bcg-1','free','卡介苗','第1针','出生时',0,['卡介','bcg']],
@@ -117,6 +118,7 @@
   let filters = { category: 'all', status: 'all' };
   let pendingRecognition = null;
   let activeDose = null;
+  let appearance = loadAppearance();
   let state = loadState();
   const cloud = { client: null, config: loadCloudConfig(), channel: null, syncing: false, status: 'local' };
 
@@ -143,6 +145,11 @@
     try { return JSON.parse(localStorage.getItem(CLOUD_STORAGE_KEY)) || {}; } catch (_) { return {}; }
   }
   function saveCloudConfig() { localStorage.setItem(CLOUD_STORAGE_KEY, JSON.stringify(cloud.config)); }
+  function loadAppearance() { const saved = localStorage.getItem(APPEARANCE_STORAGE_KEY); return ['system', 'light', 'dark'].includes(saved) ? saved : 'system'; }
+  function appliedTheme() { return appearance === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : appearance; }
+  function renderAppearancePicker() { document.querySelectorAll('[data-appearance]').forEach(button => button.classList.toggle('active', button.dataset.appearance === appearance)); }
+  function applyAppearance() { const theme = appliedTheme(); document.documentElement.dataset.theme = theme; const color = $('#themeColor'); if (color) color.content = theme === 'dark' ? '#1d2526' : '#f05c74'; renderAppearancePicker(); }
+  function setAppearance(value) { appearance = value; localStorage.setItem(APPEARANCE_STORAGE_KEY, value); applyAppearance(); }
   function recordFor(id) { return state.records.find(record => record.vaccineId === id); }
   function doneRecordFor(id) { const record = recordFor(id); return record && record.status === 'done' ? record : null; }
   function vaccineFor(id) { return SCHEDULE.find(vaccine => vaccine.id === id); }
@@ -401,7 +408,7 @@
   document.querySelectorAll('.segment').forEach(button => button.addEventListener('click', () => { filters.category = button.dataset.category; document.querySelectorAll('.segment').forEach(item => { item.classList.toggle('active', item === button); item.setAttribute('aria-selected', item === button ? 'true' : 'false'); }); renderSchedule(); }));
   document.querySelectorAll('.filter').forEach(button => button.addEventListener('click', () => { filters.status = button.dataset.status; document.querySelectorAll('.filter').forEach(item => item.classList.toggle('active', item === button)); renderSchedule(); }));
   els.recordForm.addEventListener('submit', event => { event.preventDefault(); const text = els.naturalInput.value.trim(); if (text) showRecognition(parseRecognition(text)); });
-  $('#openSettings').addEventListener('click', () => { els.nameInput.value = state.profile.name; els.birthInput.value = state.profile.birthDate; renderCloudState(); els.settingsDialog.showModal(); });
+  $('#openSettings').addEventListener('click', () => { els.nameInput.value = state.profile.name; els.birthInput.value = state.profile.birthDate; renderCloudState(); renderAppearancePicker(); els.settingsDialog.showModal(); });
   els.settingsDialog.addEventListener('close', () => { if (els.settingsDialog.returnValue !== 'save') return; state.profile = { name: els.nameInput.value.trim() || '洺岚', birthDate: els.birthInput.value }; saveState(); render(); void syncProfileToCloud(); });
   $('#showHistory').addEventListener('click', () => { renderHistory(); els.historyDialog.showModal(); }); $('#closeHistory').addEventListener('click', () => els.historyDialog.close());
   $('#closeReminderDialog').addEventListener('click', () => els.reminderDialog.close());
@@ -419,9 +426,11 @@
   els.doseDialog.addEventListener('close', () => { activeDose = null; });
   $('#exportData').addEventListener('click', exportData); $('#importData').addEventListener('change', event => { if (event.target.files[0]) importData(event.target.files[0]); event.target.value = ''; });
   $('#resetData').addEventListener('click', () => void disconnectAndClearLocal()); $('#clearAppCache').addEventListener('click', () => void clearOfflineCache());
+  document.querySelectorAll('[data-appearance]').forEach(button => button.addEventListener('click', () => setAppearance(button.dataset.appearance)));
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (appearance === 'system') applyAppearance(); });
   $('#openCloud').addEventListener('click', () => { els.supabaseUrl.value = cloud.config.url || ''; els.supabaseKey.value = cloud.config.key || ''; els.familyCode.value = ''; setCloudFeedback(''); els.cloudDialog.showModal(); });
   $('#closeCloud').addEventListener('click', () => els.cloudDialog.close());
   els.cloudForm.addEventListener('submit', event => { event.preventDefault(); const action = event.submitter && event.submitter.dataset.cloudAction; if (action) void createOrJoinFamily(action); });
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register(`./sw.js?v=${APP_VERSION}`));
-  render(); void resumeCloud();
+  applyAppearance(); render(); void resumeCloud();
 })();
