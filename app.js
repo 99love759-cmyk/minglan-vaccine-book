@@ -4,6 +4,7 @@
   const STORAGE_KEY = 'baby-vaccine-book-v2';
   const LEGACY_STORAGE_KEY = 'baby-vaccine-book-v1';
   const CLOUD_STORAGE_KEY = 'baby-vaccine-cloud-v1';
+  const APP_VERSION = '16';
   const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', included: '联合方案', skipped: '已跳过' };
   const SCHEDULE = [
     ['bcg-1','free','卡介苗','第1针','出生时',0,['卡介','bcg']],
@@ -421,6 +422,6 @@
   $('#openCloud').addEventListener('click', () => { els.supabaseUrl.value = cloud.config.url || ''; els.supabaseKey.value = cloud.config.key || ''; els.familyCode.value = ''; setCloudFeedback(''); els.cloudDialog.showModal(); });
   $('#closeCloud').addEventListener('click', () => els.cloudDialog.close());
   els.cloudForm.addEventListener('submit', event => { event.preventDefault(); const action = event.submitter && event.submitter.dataset.cloudAction; if (action) void createOrJoinFamily(action); });
-  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register(`./sw.js?v=${APP_VERSION}`));
   render(); void resumeCloud();
 })();
