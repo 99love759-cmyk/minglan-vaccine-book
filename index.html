@@ -7,12 +7,12 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="洺岚疫苗本" />
-    <link rel="manifest" href="manifest.webmanifest?v=16" />
+    <link rel="manifest" href="manifest.webmanifest?v=18" />
     <link rel="apple-touch-icon" href="icon-180.png" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <script>try{const a=localStorage.getItem('baby-vaccine-appearance-v1')||'system';document.documentElement.dataset.theme=a==='dark'||a==='system'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(_){}</script>
-    <link rel="stylesheet" href="styles.css?v=17" />
-    <link rel="stylesheet" href="cloud.css?v=17" />
+    <link rel="stylesheet" href="styles.css?v=18" />
+    <link rel="stylesheet" href="cloud.css?v=18" />
     <title>洺岚的疫苗本</title>
   </head>
   <body>
@@ -24,14 +24,19 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
-        <div class="hero-copy">
-          <div>
-            <p class="age-display" id="babyAge">设置出生日期后查看接种进度</p>
+        <div class="hero-dashboard" aria-label="宝宝月龄与接种进度">
+          <div class="hero-copy">
+            <div>
+              <p class="dashboard-kicker">宝宝月龄</p>
+              <p class="age-display" id="babyAge">设置出生日期后查看接种进度</p>
+            </div>
+            <div class="progress-ring" id="progressRing" aria-label="接种完成进度"><strong id="progressValue">0%</strong></div>
           </div>
-          <div class="progress-ring" id="progressRing" aria-label="接种完成进度"><strong id="progressValue">0%</strong></div>
+          <div class="dashboard-progress">
+            <div class="dashboard-progress-title"><span>接种完成进度</span><strong class="progress-label" id="progressLabel">0 / 0 针已完成</strong></div>
+            <div class="progress-track"><span id="progressBar"></span></div>
+          </div>
         </div>
-        <div class="progress-track"><span id="progressBar"></span></div>
-        <p class="progress-label" id="progressLabel">0 / 0 针已完成</p>
       </header>
 
       <section class="quick-panel" aria-labelledby="nextHeading">
@@ -89,13 +94,19 @@
     </main>
 
     <dialog id="settingsDialog" class="modal">
-      <form method="dialog" class="modal-card" id="settingsForm">
-        <div class="modal-heading"><h2>宝宝信息与数据</h2><button class="icon-button close-modal" value="cancel" aria-label="关闭" title="关闭">&#215;</button></div>
-        <label>宝宝昵称<input id="nameInput" maxlength="16" placeholder="例如：小满" /></label>
-        <label>出生日期<input id="birthInput" type="date" /></label>
+      <form method="dialog" class="modal-card settings-card" id="settingsForm">
+        <div class="sheet-grabber" aria-hidden="true"></div>
+        <div class="settings-title-row">
+          <div><p class="settings-kicker">家庭数据</p><h2>设置与数据</h2></div>
+          <button class="icon-button close-modal" value="cancel" aria-label="关闭" title="关闭">&#215;</button>
+        </div>
+        <div class="settings-profile">
+          <label>宝宝昵称<input id="nameInput" maxlength="16" placeholder="例如：小满" /></label>
+          <label>出生日期<input id="birthInput" type="date" /></label>
+        </div>
         <div class="modal-actions"><button class="primary-button" value="save">保存信息</button></div>
         <section class="settings-section" aria-labelledby="appearanceHeading">
-          <h3 id="appearanceHeading">外观</h3>
+          <div class="setting-row-heading"><div><h3 id="appearanceHeading">外观</h3><p>选择显示模式</p></div></div>
           <div class="appearance-picker" role="group" aria-label="外观">
             <button type="button" data-appearance="system">跟随系统</button>
             <button type="button" data-appearance="light">浅色</button>
@@ -103,6 +114,10 @@
           </div>
         </section>
         <div class="cloud-summary" id="cloudSummary"><strong>云端同步未连接</strong><span>可让家人通过家庭邀请码共同查看与记录。</span></div>
+        <section class="settings-section setting-row version-row" aria-labelledby="versionHeading">
+          <div><h3 id="versionHeading">应用版本</h3><p>当前已加载的程序版本</p></div>
+          <span class="setting-badge" id="appVersion">v18</span>
+        </section>
         <div class="data-tools">
           <button type="button" class="tool-button cloud-button" id="openCloud">配置云端同步</button>
           <button type="button" class="tool-button" id="exportData">导出备份</button>
@@ -175,6 +190,6 @@
     </template>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=17"></script>
+    <script src="app.js?v=18"></script>
   </body>
 </html>

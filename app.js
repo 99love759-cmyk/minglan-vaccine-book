@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'baby-vaccine-book-v2';
   const LEGACY_STORAGE_KEY = 'baby-vaccine-book-v1';
   const CLOUD_STORAGE_KEY = 'baby-vaccine-cloud-v1';
-  const APP_VERSION = '17';
+  const APP_VERSION = '18';
   const APPEARANCE_STORAGE_KEY = 'baby-vaccine-appearance-v1';
   const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', included: '联合方案', skipped: '已跳过' };
   const SCHEDULE = [
@@ -104,7 +104,7 @@
   const $ = selector => document.querySelector(selector);
   const els = {
     babyName: $('#babyName'), babyAge: $('#babyAge'), progressValue: $('#progressValue'),
-    progressRing: $('#progressRing'), progressBar: $('#progressBar'), progressLabel: $('#progressLabel'),
+    progressRing: $('#progressRing'), progressBar: $('#progressBar'), progressLabel: $('#progressLabel'), appVersion: $('#appVersion'),
     syncBadge: $('#syncBadge'), nextCard: $('#nextCard'),
     naturalInput: $('#naturalInput'), recordForm: $('#recordForm'), recognition: $('#recognition'),
     scheduleList: $('#scheduleList'), vaccineTemplate: $('#vaccineTemplate'), settingsDialog: $('#settingsDialog'),
@@ -217,6 +217,7 @@
     els.babyAge.textContent = displayAge(); els.progressValue.textContent = `${percent}%`;
     els.progressRing.style.setProperty('--progress', `${percent}%`); els.progressBar.style.width = `${percent}%`;
     els.progressLabel.textContent = `${effective} / ${total} 针已完成或覆盖`;
+    if (els.appVersion) els.appVersion.textContent = `v${APP_VERSION}`;
   }
   function reminderCandidates() { return SCHEDULE.filter(vaccine => !['done', 'covered', 'included', 'skipped'].includes(vaccineStatus(vaccine))).sort(byRecommendedAge); }
   function renderNext() {
