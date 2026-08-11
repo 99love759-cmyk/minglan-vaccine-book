@@ -4,8 +4,9 @@
   const STORAGE_KEY = 'baby-vaccine-book-v2';
   const LEGACY_STORAGE_KEY = 'baby-vaccine-book-v1';
   const CLOUD_STORAGE_KEY = 'baby-vaccine-cloud-v1';
-  const APP_VERSION = '18';
+  const APP_VERSION = '19';
   const APPEARANCE_STORAGE_KEY = 'baby-vaccine-appearance-v1';
+  const CLOUD_OUTBOX_STORAGE_KEY = 'baby-vaccine-cloud-outbox-v1';
   const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', included: '联合方案', skipped: '已跳过' };
   const SCHEDULE = [
     ['bcg-1','free','卡介苗','第1针','出生时',0,['卡介','bcg']],
@@ -105,7 +106,7 @@
   const els = {
     babyName: $('#babyName'), babyAge: $('#babyAge'), progressValue: $('#progressValue'),
     progressRing: $('#progressRing'), progressBar: $('#progressBar'), progressLabel: $('#progressLabel'), appVersion: $('#appVersion'),
-    syncBadge: $('#syncBadge'), nextCard: $('#nextCard'),
+    syncBadge: $('#syncBadge'), nextCard: $('#nextCard'), saveFeedback: $('#saveFeedback'),
     naturalInput: $('#naturalInput'), recordForm: $('#recordForm'), recognition: $('#recognition'),
     scheduleList: $('#scheduleList'), vaccineTemplate: $('#vaccineTemplate'), settingsDialog: $('#settingsDialog'),
     nameInput: $('#nameInput'), birthInput: $('#birthInput'), cloudSummary: $('#cloudSummary'),
@@ -120,7 +121,9 @@
   let activeDose = null;
   let appearance = loadAppearance();
   let state = loadState();
-  const cloud = { client: null, config: loadCloudConfig(), channel: null, syncing: false, status: 'local' };
+  let cloudOutbox = loadCloudOutbox();
+  let feedbackTimer = null;
+  const cloud = { client: null, config: loadCloudConfig(), channel: null, syncing: false, flushing: false, status: 'local' };
 
   function defaultState() { return { profile: { name: '洺岚', birthDate: '' }, records: INITIAL_RECORDS, preferredNextId: null }; }
   function normalizedState(raw) {
@@ -145,6 +148,28 @@
     try { return JSON.parse(localStorage.getItem(CLOUD_STORAGE_KEY)) || {}; } catch (_) { return {}; }
   }
   function saveCloudConfig() { localStorage.setItem(CLOUD_STORAGE_KEY, JSON.stringify(cloud.config)); }
+  function loadCloudOutbox() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CLOUD_OUTBOX_STORAGE_KEY)) || {};
+      const valid = ids => Array.isArray(ids) ? [...new Set(ids.filter(id => vaccineFor(id)))] : [];
+      return { upserts: valid(raw.upserts), deletions: valid(raw.deletions) };
+    } catch (_) { return { upserts: [], deletions: [] }; }
+  }
+  function saveCloudOutbox() { localStorage.setItem(CLOUD_OUTBOX_STORAGE_KEY, JSON.stringify(cloudOutbox)); }
+  function markRecordForUpload(vaccineId) {
+    cloudOutbox.deletions = cloudOutbox.deletions.filter(id => id !== vaccineId);
+    if (!cloudOutbox.upserts.includes(vaccineId)) cloudOutbox.upserts.push(vaccineId);
+    saveCloudOutbox();
+  }
+  function markRecordForDeletion(vaccineId) {
+    cloudOutbox.upserts = cloudOutbox.upserts.filter(id => id !== vaccineId);
+    if (!cloudOutbox.deletions.includes(vaccineId)) cloudOutbox.deletions.push(vaccineId);
+    saveCloudOutbox();
+  }
+  function clearOutboxItem(vaccineId, kind) {
+    cloudOutbox[kind] = cloudOutbox[kind].filter(id => id !== vaccineId);
+    saveCloudOutbox();
+  }
   function loadAppearance() { const saved = localStorage.getItem(APPEARANCE_STORAGE_KEY); return ['system', 'light', 'dark'].includes(saved) ? saved : 'system'; }
   function appliedTheme() { return appearance === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : appearance; }
   function renderAppearancePicker() { document.querySelectorAll('[data-appearance]').forEach(button => button.classList.toggle('active', button.dataset.appearance === appearance)); }
@@ -264,18 +289,24 @@
     });
   }
   function render() { renderCloudState(); renderHeader(); renderNext(); renderSchedule(); }
+  function showSaveFeedback(message) {
+    if (!els.saveFeedback) return;
+    els.saveFeedback.textContent = message; els.saveFeedback.classList.remove('hidden');
+    window.clearTimeout(feedbackTimer); feedbackTimer = window.setTimeout(() => els.saveFeedback.classList.add('hidden'), 6000);
+  }
 
   function setRecord(vaccineId, date, source = 'manual', note = '') {
     const existing = recordFor(vaccineId);
     if (existing) Object.assign(existing, { date, status: 'done', source, note: note || existing.note || '' }); else state.records.push({ vaccineId, date, status: 'done', source, note });
-    saveState(); render(); void syncRecordToCloud(vaccineId);
+    markRecordForUpload(vaccineId); saveState(); render();
+    const vaccine = vaccineFor(vaccineId); showSaveFeedback(`已记录 ${vaccine.name} ${vaccine.dose}，已从待接种中移出。`); void flushCloudOutbox();
   }
   function setSkipped(vaccineId) {
     const existing = recordFor(vaccineId);
     if (existing) Object.assign(existing, { date: isoToday(), status: 'skipped', source: 'manual' }); else state.records.push({ vaccineId, date: isoToday(), status: 'skipped', source: 'manual', note: '' });
-    saveState(); render(); void syncRecordToCloud(vaccineId);
+    markRecordForUpload(vaccineId); saveState(); render(); void flushCloudOutbox();
   }
-  function removeRecord(vaccineId) { state.records = state.records.filter(record => record.vaccineId !== vaccineId); saveState(); render(); void deleteRecordFromCloud(vaccineId); }
+  function removeRecord(vaccineId) { state.records = state.records.filter(record => record.vaccineId !== vaccineId); markRecordForDeletion(vaccineId); saveState(); render(); void flushCloudOutbox(); }
   function toggleRecord(vaccine) {
     const existing = doneRecordFor(vaccine.id);
     if (existing) { if (window.confirm(`取消“${vaccine.name} ${vaccine.dose}”的接种记录？`)) removeRecord(vaccine.id); return; }
@@ -364,7 +395,7 @@
   }
   async function resumeCloud() {
     if (!cloud.config.url || !cloud.config.key || !cloud.config.familyId) { render(); return; }
-    try { cloud.status = 'connecting'; render(); await connectClient(cloud.config.url, cloud.config.key); cloud.status = 'connected'; await syncFromCloud(); subscribeCloud(); } catch (_) { cloud.status = 'error'; }
+    try { cloud.status = 'connecting'; render(); await connectClient(cloud.config.url, cloud.config.key); cloud.status = 'connected'; await syncFromCloud(); subscribeCloud(); await flushCloudOutbox(); } catch (_) { cloud.status = 'error'; }
     render();
   }
   async function syncFromCloud() {
@@ -375,18 +406,35 @@
     ]);
     if (profileResponse.error) throw profileResponse.error; if (recordResponse.error) throw recordResponse.error;
     if (profileResponse.data) state.profile = { name: profileResponse.data.baby_name || '洺岚', birthDate: profileResponse.data.birth_date || '' };
-    state.records = recordResponse.data.filter(record => vaccineFor(record.vaccine_id)).map(record => ({ vaccineId: record.vaccine_id, date: record.vaccinated_on, status: record.status === 'skipped' ? 'skipped' : 'done', source: 'cloud', note: record.notes || '' }));
+    const merged = new Map(recordResponse.data.filter(record => vaccineFor(record.vaccine_id)).map(record => [record.vaccine_id, ({ vaccineId: record.vaccine_id, date: record.vaccinated_on, status: record.status === 'skipped' ? 'skipped' : 'done', source: 'cloud', note: record.notes || '' })]));
+    const localRecords = new Map(state.records.map(record => [record.vaccineId, record]));
+    cloudOutbox.upserts.forEach(id => { const local = localRecords.get(id); if (local) merged.set(id, local); });
+    cloudOutbox.deletions.forEach(id => merged.delete(id));
+    state.records = [...merged.values()];
     saveState(); render();
   }
   async function syncProfileToCloud() {
     if (!cloudReady()) return;
     const { error } = await cloud.client.from('baby_profiles').upsert({ family_id: familyId(), baby_name: state.profile.name || '洺岚', birth_date: state.profile.birthDate || null }, { onConflict: 'family_id' }); if (error) markCloudError(error);
   }
-  async function syncRecordToCloud(vaccineId) {
-    if (!cloudReady()) return; const record = recordFor(vaccineId); const vaccine = vaccineFor(vaccineId); if (!record || !vaccine) return;
-    const { error } = await cloud.client.from('vaccination_records').upsert({ family_id: familyId(), vaccine_id: vaccineId, vaccine_name: vaccine.name, dose: vaccine.dose, vaccinated_on: record.date, status: record.status, notes: record.note || '' }, { onConflict: 'family_id,vaccine_id' }); if (error) markCloudError(error);
+  async function flushCloudOutbox() {
+    if (!cloudReady() || cloud.flushing) return;
+    cloud.flushing = true;
+    try {
+      for (const vaccineId of [...cloudOutbox.upserts]) {
+        const record = recordFor(vaccineId); const vaccine = vaccineFor(vaccineId);
+        if (!record || !vaccine) { markRecordForDeletion(vaccineId); continue; }
+        const { error } = await cloud.client.from('vaccination_records').upsert({ family_id: familyId(), vaccine_id: vaccineId, vaccine_name: vaccine.name, dose: vaccine.dose, vaccinated_on: record.date, status: record.status, notes: record.note || '' }, { onConflict: 'family_id,vaccine_id' });
+        if (error) throw error;
+        clearOutboxItem(vaccineId, 'upserts');
+      }
+      for (const vaccineId of [...cloudOutbox.deletions]) {
+        const { error } = await cloud.client.from('vaccination_records').delete().eq('family_id', familyId()).eq('vaccine_id', vaccineId);
+        if (error) throw error;
+        clearOutboxItem(vaccineId, 'deletions');
+      }
+    } catch (error) { markCloudError(error); } finally { cloud.flushing = false; }
   }
-  async function deleteRecordFromCloud(vaccineId) { if (!cloudReady()) return; const { error } = await cloud.client.from('vaccination_records').delete().eq('family_id', familyId()).eq('vaccine_id', vaccineId); if (error) markCloudError(error); }
   async function syncAllLocalToCloud() {
     if (!cloudReady()) return;
     cloud.syncing = true;
