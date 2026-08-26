@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'baby-vaccine-book-v2';
   const LEGACY_STORAGE_KEY = 'baby-vaccine-book-v1';
   const CLOUD_STORAGE_KEY = 'baby-vaccine-cloud-v1';
-  const APP_VERSION = '19';
+  const APP_VERSION = '20';
   const APPEARANCE_STORAGE_KEY = 'baby-vaccine-appearance-v1';
   const CLOUD_OUTBOX_STORAGE_KEY = 'baby-vaccine-cloud-outbox-v1';
   const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', included: '联合方案', skipped: '已跳过' };
@@ -123,6 +123,7 @@
   let state = loadState();
   let cloudOutbox = loadCloudOutbox();
   let feedbackTimer = null;
+  let cloudRetryTimer = null;
   const cloud = { client: null, config: loadCloudConfig(), channel: null, syncing: false, flushing: false, status: 'local' };
 
   function defaultState() { return { profile: { name: '洺岚', birthDate: '' }, records: INITIAL_RECORDS, preferredNextId: null }; }
@@ -443,7 +444,16 @@
       if (rows.length) { const { error } = await cloud.client.from('vaccination_records').upsert(rows, { onConflict: 'family_id,vaccine_id' }); if (error) throw error; }
     } catch (error) { markCloudError(error); } finally { cloud.syncing = false; }
   }
-  function markCloudError(error) { console.warn('Cloud sync failed', error); cloud.status = 'error'; renderCloudState(); }
+  function retryCloudSync() {
+    if (!cloud.client || !familyId() || !navigator.onLine) return;
+    cloud.status = 'connected'; renderCloudState();
+    void flushCloudOutbox();
+  }
+  function markCloudError(error) {
+    console.warn('Cloud sync failed', error); cloud.status = 'error'; renderCloudState();
+    window.clearTimeout(cloudRetryTimer);
+    cloudRetryTimer = window.setTimeout(retryCloudSync, 8000);
+  }
   function subscribeCloud() {
     if (!cloudReady()) return; if (cloud.channel) cloud.client.removeChannel(cloud.channel);
     cloud.channel = cloud.client.channel(`family-vaccine-${familyId()}`).on('postgres_changes', { event: '*', schema: 'public', table: 'vaccination_records', filter: `family_id=eq.${familyId()}` }, () => { if (!cloud.syncing) void syncFromCloud().catch(markCloudError); }).on('postgres_changes', { event: '*', schema: 'public', table: 'baby_profiles', filter: `family_id=eq.${familyId()}` }, () => { if (!cloud.syncing) void syncFromCloud().catch(markCloudError); }).subscribe();
@@ -477,9 +487,11 @@
   $('#resetData').addEventListener('click', () => void disconnectAndClearLocal()); $('#clearAppCache').addEventListener('click', () => void clearOfflineCache());
   document.querySelectorAll('[data-appearance]').forEach(button => button.addEventListener('click', () => setAppearance(button.dataset.appearance)));
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (appearance === 'system') applyAppearance(); });
+  window.addEventListener('online', retryCloudSync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) retryCloudSync(); });
   $('#openCloud').addEventListener('click', () => { els.supabaseUrl.value = cloud.config.url || ''; els.supabaseKey.value = cloud.config.key || ''; els.familyCode.value = ''; setCloudFeedback(''); els.cloudDialog.showModal(); });
   $('#closeCloud').addEventListener('click', () => els.cloudDialog.close());
   els.cloudForm.addEventListener('submit', event => { event.preventDefault(); const action = event.submitter && event.submitter.dataset.cloudAction; if (action) void createOrJoinFamily(action); });
-  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register(`./sw.js?v=${APP_VERSION}`));
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register(`./sw.js?v=${APP_VERSION}`).then(registration => registration.update()));
   applyAppearance(); render(); void resumeCloud();
 })();
