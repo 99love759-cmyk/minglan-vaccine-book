@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'baby-vaccine-book-v2';
   const LEGACY_STORAGE_KEY = 'baby-vaccine-book-v1';
   const CLOUD_STORAGE_KEY = 'baby-vaccine-cloud-v1';
-  const APP_VERSION = '20';
+  const APP_VERSION = '21';
   const APPEARANCE_STORAGE_KEY = 'baby-vaccine-appearance-v1';
   const CLOUD_OUTBOX_STORAGE_KEY = 'baby-vaccine-cloud-outbox-v1';
   const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', included: '联合方案', skipped: '已跳过' };
@@ -274,19 +274,39 @@
   function renderSchedule() {
     const list = SCHEDULE.filter(vaccine => { const status = vaccineStatus(vaccine); const matchesStatus = filters.status === 'all' || filters.status === status || (filters.status === 'due' && ['due', 'pending'].includes(status)) || (filters.status === 'covered' && status === 'included'); return visibleCategory(vaccine, status) && matchesStatus; }).sort(byRecommendedAge);
     els.scheduleList.replaceChildren();
-    if (!list.length) { els.scheduleList.innerHTML = '<p class="empty-list">没有符合当前筛选条件的疫苗。</p>'; return; }
+    if (!list.length) {
+      els.scheduleList.innerHTML = '<li class="empty-list">没有符合当前筛选条件的疫苗。</li>';
+      return;
+    }
+
+    const stages = new Map();
     list.forEach(vaccine => {
+      const ageLabel = vaccine.age.replace(/起$/, '');
+      if (!stages.has(ageLabel)) {
+        const stage = document.createElement('li');
+        stage.className = 'timeline-stage';
+        const heading = document.createElement('h3');
+        heading.className = 'timeline-age';
+        heading.textContent = ageLabel;
+        const card = document.createElement('div');
+        card.className = 'schedule-list timeline-card';
+        stage.append(heading, card);
+        els.scheduleList.append(stage);
+        stages.set(ageLabel, card);
+      }
+
       const fragment = els.vaccineTemplate.content.cloneNode(true); const item = fragment.querySelector('.vaccine-item');
       const status = vaccineStatus(vaccine); const record = recordFor(vaccine.id); const coverage = coverageFor(vaccine); const course = courseFor(vaccine);
-      item.classList.add(status); item.dataset.id = vaccine.id; item.querySelector('h3').textContent = vaccine.name;
+      item.classList.add(status); item.dataset.id = vaccine.id; item.querySelector('h4').textContent = vaccine.name;
       const badge = item.querySelector('.kind-badge'); badge.textContent = ['covered', 'included', 'skipped'].includes(status) ? CATEGORY_LABEL[status] : CATEGORY_LABEL[vaccine.category]; badge.classList.add(['covered', 'included', 'skipped'].includes(status) ? status : vaccine.category);
-      item.querySelector('.vaccine-meta').textContent = status === 'covered' ? `${vaccine.dose} · 已通过【${coverage.name} ${coverage.dose}】覆盖，无需接种` : status === 'included' ? `${vaccine.dose} · 已纳入【${course.name} ${course.dose.dose}】接种方案` : `${vaccine.dose} · 建议 ${vaccine.age} · ${statusText(status)}`;
+      const ageDetail = vaccine.age === ageLabel ? '' : ` · 建议 ${vaccine.age}`;
+      item.querySelector('.vaccine-meta').textContent = status === 'covered' ? `${vaccine.dose} · 已通过【${coverage.name} ${coverage.dose}】覆盖，无需接种` : status === 'included' ? `${vaccine.dose} · 已纳入【${course.name} ${course.dose.dose}】接种方案` : `${vaccine.dose}${ageDetail} · ${statusText(status)}`;
       item.querySelector('.vaccine-purpose').textContent = `预防：${VACCINE_PURPOSES[vaccine.name] || '相关传染病'}`;
       item.querySelector('.vaccine-date').textContent = status === 'included' ? `将在 ${course.name} ${course.dose.dose} 时完成` : status === 'skipped' ? '已跳过，不再提醒' : doneRecordFor(vaccine.id) ? `接种于 ${dateToLocal(record.date)}` : coverage ? `覆盖来源：${coverage.name} ${coverage.dose}` : '';
       const toggle = item.querySelector('.status-toggle'); const more = item.querySelector('.more-button');
       if (['covered', 'included'].includes(status)) { toggle.disabled = true; toggle.setAttribute('aria-label', status === 'covered' ? `已由${coverage.name}覆盖，无需接种` : `已纳入${course.name}方案，无需单独接种`); more.disabled = true; }
       else { toggle.setAttribute('aria-label', doneRecordFor(vaccine.id) ? `取消 ${vaccine.name}${vaccine.dose} 的已接种记录` : `登记 ${vaccine.name}${vaccine.dose}`); toggle.setAttribute('title', doneRecordFor(vaccine.id) ? '取消已接种记录' : '标记为已接种'); toggle.addEventListener('click', () => toggleRecord(vaccine)); more.setAttribute('aria-label', `管理 ${vaccine.name}${vaccine.dose} 的状态`); more.setAttribute('title', '管理状态'); more.addEventListener('click', () => openDoseDialog(vaccine)); }
-      els.scheduleList.append(fragment);
+      stages.get(ageLabel).append(fragment);
     });
   }
   function render() { renderCloudState(); renderHeader(); renderNext(); renderSchedule(); }
