@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'baby-vaccine-book-v2';
   const LEGACY_STORAGE_KEY = 'baby-vaccine-book-v1';
   const CLOUD_STORAGE_KEY = 'baby-vaccine-cloud-v1';
-  const APP_VERSION = '21';
+  const APP_VERSION = '22';
   const APPEARANCE_STORAGE_KEY = 'baby-vaccine-appearance-v1';
   const CLOUD_OUTBOX_STORAGE_KEY = 'baby-vaccine-cloud-outbox-v1';
   const CATEGORY_LABEL = { free: '免费', paid: '自费', covered: '已覆盖', included: '联合方案', skipped: '已跳过' };
@@ -116,7 +116,7 @@
     historyDialog: $('#historyDialog'), historyList: $('#historyList'),
     reminderDialog: $('#reminderDialog'), reminderList: $('#reminderList'), reminderSummary: $('#reminderSummary')
   };
-  let filters = { category: 'all', status: 'all' };
+  let filters = { category: 'all', status: 'due' };
   let pendingRecognition = null;
   let activeDose = null;
   let appearance = loadAppearance();
@@ -217,14 +217,9 @@
   }
   function statusText(status) { return ({ done: '已接种', covered: '已覆盖', included: '联合方案', skipped: '已跳过', due: '待接种', pending: '待接种' })[status]; }
   function visibleCategory(vaccine, status) {
-    if (filters.category === 'all') {
-      if (filters.status === 'done') return status === 'done';
-      if (filters.status === 'covered') return ['covered', 'included'].includes(status);
-      if (filters.status === 'skipped') return status === 'skipped';
-      return !['done', 'covered', 'included'].includes(status);
-    }
+    if (filters.category === 'all') return true;
     if (filters.category === 'covered') return ['covered', 'included'].includes(status);
-    return vaccine.category === filters.category && !['covered', 'included'].includes(status);
+    return vaccine.category === filters.category;
   }
 
   function renderCloudState() {
@@ -272,7 +267,13 @@
   }
   function openReminderDialog() { renderReminderOptions(); els.reminderDialog.showModal(); }
   function renderSchedule() {
-    const list = SCHEDULE.filter(vaccine => { const status = vaccineStatus(vaccine); const matchesStatus = filters.status === 'all' || filters.status === status || (filters.status === 'due' && ['due', 'pending'].includes(status)) || (filters.status === 'covered' && status === 'included'); return visibleCategory(vaccine, status) && matchesStatus; }).sort(byRecommendedAge);
+    const list = SCHEDULE.filter(vaccine => {
+      const status = vaccineStatus(vaccine);
+      const matchesStatus = filters.status === 'all' || filters.status === status
+        || (filters.status === 'due' && status === 'pending')
+        || (filters.status === 'covered' && status === 'included');
+      return matchesStatus && visibleCategory(vaccine, status);
+    }).sort(byRecommendedAge);
     els.scheduleList.replaceChildren();
     if (!list.length) {
       els.scheduleList.innerHTML = '<li class="empty-list">没有符合当前筛选条件的疫苗。</li>';
@@ -484,8 +485,36 @@
     cloud.client = null; cloud.channel = null; cloud.config = {}; cloud.status = 'local'; localStorage.removeItem(CLOUD_STORAGE_KEY); state = { profile: { name: '洺岚', birthDate: '' }, records: [], preferredNextId: null }; saveState(); render(); els.settingsDialog.close();
   }
 
-  document.querySelectorAll('.segment').forEach(button => button.addEventListener('click', () => { filters.category = button.dataset.category; document.querySelectorAll('.segment').forEach(item => { item.classList.toggle('active', item === button); item.setAttribute('aria-selected', item === button ? 'true' : 'false'); }); renderSchedule(); }));
-  document.querySelectorAll('.filter').forEach(button => button.addEventListener('click', () => { filters.status = button.dataset.status; document.querySelectorAll('.filter').forEach(item => item.classList.toggle('active', item === button)); renderSchedule(); }));
+  const categoryButtons = document.querySelectorAll('[data-category]');
+  const statusButtons = document.querySelectorAll('#statusFilters [data-status]');
+
+  function setScheduleFilters(category, status) {
+    filters = { category, status };
+    categoryButtons.forEach(button => {
+      const selected = button.dataset.category === category;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-selected', String(selected));
+    });
+    statusButtons.forEach(button => {
+      const selected = button.dataset.status === status;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    renderSchedule();
+  }
+
+  categoryButtons.forEach(button => button.addEventListener('click', () => {
+    const category = button.dataset.category;
+    let status = filters.status;
+    if (category === 'covered') status = 'covered';
+    else if (category === 'all' || filters.category === 'covered') status = 'due';
+    setScheduleFilters(category, status);
+  }));
+  statusButtons.forEach(button => button.addEventListener('click', () => {
+    const status = button.dataset.status;
+    const category = filters.category === 'covered' && status !== 'covered' ? 'all' : filters.category;
+    setScheduleFilters(category, status);
+  }));
   els.recordForm.addEventListener('submit', event => { event.preventDefault(); const text = els.naturalInput.value.trim(); if (text) showRecognition(parseRecognition(text)); });
   $('#openSettings').addEventListener('click', () => { els.nameInput.value = state.profile.name; els.birthInput.value = state.profile.birthDate; renderCloudState(); renderAppearancePicker(); els.settingsDialog.showModal(); });
   els.settingsDialog.addEventListener('close', () => { if (els.settingsDialog.returnValue !== 'save') return; state.profile = { name: els.nameInput.value.trim() || '洺岚', birthDate: els.birthInput.value }; saveState(); render(); void syncProfileToCloud(); });

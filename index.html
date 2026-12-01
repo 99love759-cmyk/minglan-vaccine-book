@@ -7,12 +7,12 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="洺岚疫苗本" />
-    <link rel="manifest" href="manifest.webmanifest?v=21" />
+    <link rel="manifest" href="manifest.webmanifest?v=22" />
     <link rel="apple-touch-icon" href="icon-180.png" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <script>try{const a=localStorage.getItem('baby-vaccine-appearance-v1')||'system';document.documentElement.dataset.theme=a==='dark'||a==='system'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(_){}</script>
-    <link rel="stylesheet" href="styles.css?v=21" />
-    <link rel="stylesheet" href="cloud.css?v=21" />
+    <link rel="stylesheet" href="styles.css?v=22" />
+    <link rel="stylesheet" href="cloud.css?v=22" />
     <title>洺岚的疫苗本</title>
   </head>
   <body>
@@ -83,11 +83,11 @@
           <button class="segment" data-category="covered" role="tab" aria-selected="false">已覆盖</button>
         </div>
         <div class="filter-row" id="statusFilters" aria-label="接种状态筛选">
-          <button class="filter active" data-status="all">全部</button>
-          <button class="filter" data-status="due">待接种</button>
-          <button class="filter" data-status="done">已接种</button>
-          <button class="filter" data-status="covered">已覆盖</button>
-          <button class="filter" data-status="skipped">已跳过</button>
+          <button class="filter active" data-status="due" aria-pressed="true">待接种</button>
+          <button class="filter" data-status="done" aria-pressed="false">已接种</button>
+          <button class="filter" data-status="covered" aria-pressed="false">已覆盖</button>
+          <button class="filter" data-status="skipped" aria-pressed="false">已跳过</button>
+          <button class="filter" data-status="all" aria-pressed="false">所有状态</button>
         </div>
         <ol class="schedule-timeline" id="scheduleList" role="list" aria-label="按建议接种年龄排列"></ol>
       </section>
@@ -116,7 +116,7 @@
         <div class="cloud-summary" id="cloudSummary"><strong>云端同步未连接</strong><span>可让家人通过家庭邀请码共同查看与记录。</span></div>
         <section class="settings-section setting-row version-row" aria-labelledby="versionHeading">
           <div><h3 id="versionHeading">应用版本</h3><p>当前已加载的程序版本</p></div>
-          <span class="setting-badge" id="appVersion">v21</span>
+          <span class="setting-badge" id="appVersion">v22</span>
         </section>
         <div class="data-tools">
           <button type="button" class="tool-button cloud-button" id="openCloud">配置云端同步</button>
@@ -190,6 +190,6 @@
     </template>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=21"></script>
+    <script src="app.js?v=22"></script>
   </body>
 </html>
